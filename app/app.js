@@ -1,7 +1,7 @@
 // ek-ungli: one NSMnum laid out from blocks, keyed by the person on a blind sheet from their own texts, trained in this page
 // from nothing, and downloadable only once keys held out of training show a difference (the gate in keying.js, as in taali:
 // Prayas, 30 November 2026, "dysfunctional nsmnum projects should not be exportable"). Nothing is sent anywhere.
-import { hashed, DIMS, place } from './model.js';
+import { features, DIMS, place, pictureOf, SIDE, ENCODER } from './model.js';
 import { GATE, FOLDS, latestKeys, keyCounts, decide, trainAndCheck, untrainedHead, hashOf } from './keying.js';
 import { pack } from './share.js';
 
@@ -36,9 +36,29 @@ const kinds = () => (doc.slots['answers with'] === 'yes or no' ? ['yes', 'no'] :
 const K = () => kinds().length;
 const named = () => kinds().every((k) => k.trim()) && new Set(kinds().map((k) => k.trim().toLowerCase())).size === K();
 const complete = () => ESSENTIAL.every((p) => doc.slots[p]);
-const unit = () => ({ 'two sentences': 'pair of sentences', 'a passage': 'passage' }[doc.slots.reads] || 'sentence');
-const units = (n) => n + ' ' + unit().replace(/^pair/, n === 1 ? 'pair' : 'pairs').replace(/(sentence|passage)$/, n === 1 ? '$1' : '$1s');
-const base = () => ({ starts: 'nothing', reads: doc.slots.reads || '', kinds: K(), dims: DIMS });   // what the head's numbers depend on
+const UNITS = { 'two sentences': ['pair of sentences', 'pairs of sentences'], 'a passage': ['passage', 'passages'], 'numbers': ['row of numbers', 'rows of numbers'],
+  'a window of sensor readings': ['window of readings', 'windows of readings'], 'codes': ['code', 'codes'], 'an image': ['image', 'images'] };
+const unit = () => (UNITS[doc.slots.reads] || ['sentence'])[0];
+const units = (n) => n + ' ' + (UNITS[doc.slots.reads] || ['sentence', 'sentences'])[n === 1 ? 0 : 1];
+const NOT_TEXT = ['numbers', 'a window of sensor readings', 'codes', 'an image'];   // read one to a line, never cut at full stops
+const isImage = () => doc.slots.reads === 'an image';
+const fromEncoder = () => doc.slots['starts from'] === ENCODER;
+const feat = (t, starts = doc.slots['starts from']) => features(doc.slots.reads, t, starts);   // what this model's blocks make of an item
+const fits = () => !fromEncoder() || isImage();   // the encoder reads only images
+// an item as a person sees it: the text, or for an image the small copy the model reads, shown large with its pixels square
+function itemView(text, size = 128) {
+  if (!text.startsWith('img:')) { const [a, b] = text.split('\n'), t = el('span'); t.append(a); if (b) t.append(el('span', 'second', b)); return t; }
+  const c = el('canvas', 'pic'), g = c.getContext('2d'), d = g.createImageData(SIDE, SIDE), raw = atob(text.slice(4).split('|')[0]);   // the small copy; an encoder's numbers follow '|'
+  c.width = c.height = SIDE; c.style.width = c.style.height = size + 'px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'an image');
+  for (let i = 0; i < SIDE * SIDE; i++) d.data.set([raw.charCodeAt(i * 3), raw.charCodeAt(i * 3 + 1), raw.charCodeAt(i * 3 + 2), 255], i * 4);
+  g.putImageData(d, 0, 0); return c;
+}
+async function picturesOf(files) {   // each file to an item: the small copy, and the encoder's numbers when the model starts from it
+  let read = pictureOf;
+  if (fromEncoder()) { toast('Loading the image encoder (about 40 MB, once) …'); read = (await import('/encoder/encoder.js')).encodedPicture; }
+  const out = []; for (const f of files) { try { out.push(await read(f)); } catch (e) { toast(f.name + ' could not be read as an image.'); } } return out;
+}
+const base = () => ({ starts: doc.slots['starts from'] || 'nothing', reads: doc.slots.reads || '', kinds: K(), dims: DIMS });   // what the head's numbers depend on
 const keysNow = () => latestKeys(doc.keys, K());
 const passes = () => Boolean(doc.model) && doc.model.trainedOn === hashOf(keysNow(), base(), doc.model.head);
 
@@ -49,7 +69,8 @@ function items() {
   const out = new Map();
   for (const t of doc.texts) {
     let cut;
-    if (doc.slots.reads === 'a passage') cut = t.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim().split(' ').slice(0, 250).join(' ')).filter((p) => p.length > 1);
+    if (NOT_TEXT.includes(doc.slots.reads)) cut = t.split('\n').map((l) => l.trim()).filter(Boolean);
+    else if (doc.slots.reads === 'a passage') cut = t.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim().split(' ').slice(0, 250).join(' ')).filter((p) => p.length > 1);
     else if (doc.slots.reads === 'two sentences') { const s = sentences(t); cut = []; for (let i = 0; i + 1 < s.length; i += 2) cut.push(s[i] + '\n' + s[i + 1]); }
     else cut = sentences(t);
     for (const text of cut) out.set('i' + fnv(text), { id: 'i' + fnv(text), text });
@@ -196,6 +217,12 @@ function textsSheet() {
   box.append(row);
 }
 function showAddTexts() {
+  if (isImage()) return dialog((box) => {
+    box.append(el('h2', null, 'Add images'), el('p', null, 'Open one or more images: photographs, drawings or diagrams. Each is shrunk to ' + SIDE + ' by ' + SIDE + ' pixels here, in this browser, and that small copy is what the model reads and what is kept; the image itself goes nowhere.'));
+    const file = el('input'); file.type = 'file'; file.accept = 'image/*'; file.multiple = true; file.hidden = true;
+    file.onchange = async () => { addTexts(await picturesOf(file.files)); close(); };
+    const row = el('div', 'row'); row.append(button('Open images', 'btn go', () => file.click()), file); box.append(row);
+  });
   dialog((box) => {
     box.append(el('h2', null, 'Add texts'), el('p', null, 'Paste a text, or open one or more .txt files. Each is added as it is; ek-ungli cuts it into what the model reads.'));
     const area = el('textarea'); area.setAttribute('aria-label', 'A text to add');
@@ -226,13 +253,15 @@ function resetKeying() {
 // Keys changed: train again after every five new keys, or at once when a key was changed or deleted.
 function keysChanged(edited) { keep(); keysSheet(); exportSheet(); if (edited || keysNow().length - trainedCount >= 5) retrain(); }
 async function retrain() {
-  if (!complete() || !named()) return;
+  if (!complete() || !named() || !fits()) return;
   const mine = ++token, keys = keysNow(), s = sig(); trainedCount = keys.length; checking = true; keysSheet();
   await new Promise((r) => setTimeout(r, 30));
   try {
-    const result = await trainAndCheck(keys, K(), DIMS, (k) => hashed(k.text), () => new Promise((r) => setTimeout(r)));
+    const result = await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text), () => new Promise((r) => setTimeout(r)));
     if (mine !== token) return;
-    check = { ...result, sig: s };
+    const plain = fromEncoder() && mine === token ? await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text, 'nothing'), () => new Promise((r) => setTimeout(r))) : null;   // the same keys, from nothing
+    if (mine !== token) return;
+    check = { ...result, sig: s, ...(plain ? { plain: plain.scores.trained } : {}) };
     doc.model = result.gate.passed ? { head: result.head, measured: result.scores, trainedOn: hashOf(result.keys, base(), result.head) } : null;
     keep();
   } catch (e) { if (mine === token) toast('Training stopped: ' + e.message); }
@@ -256,15 +285,16 @@ function tally(n) {
 }
 function keysSheet() {
   const box = $('keys'); box.replaceChildren(el('h2', null, 'Keys'));
-  const why = !complete() ? 'First fill every slot that is not dotted.' : !named() ? 'Name every answer first.' : !items().length && !keysNow().length ? 'Add texts first: the items you key are cut from them.' : null;
+  const why = !complete() ? 'First fill every slot that is not dotted.' : !fits() ? 'A frozen image encoder reads only images: choose an image under reads, or nothing under starts from.' : !named() ? 'Name every answer first.' : !items().length && !keysNow().length ? 'Add texts first: the items you key are cut from them.' : null;
   box.append(el('p', 'sub', 'You key items cut from your own texts, each with the answer you think it should get. It cannot be downloaded until it passes.'));
   const keys = keysNow(), counts = keyCounts(keys, K()), now = fresh() ? check.scores : null, gate = decide(counts, now);
+  if (fromEncoder()) { const bare = keys.filter((k) => !k.text.includes('|emb:')).length; if (bare) box.append(el('p', 'quiet', bare + (bare === 1 ? ' image was' : ' images were') + ' added before the encoder was chosen, so the encoder has nothing to read in ' + (bare === 1 ? 'it' : 'them') + ': open ' + (bare === 1 ? 'it' : 'them') + ' again.')); }
   box.append(tally(keys.length));
   box.append(el('p', 'count', keys.length + (keys.length === 1 ? ' key' : ' keys') + (gate.moreKeys ? ', ' + gate.moreKeys + ' more needed.' : '.')));
   box.append(el('p', 'quiet', 'At least ' + GATE.minKeys + ' keys, and at least ' + GATE.minPerKind + ' for each answer: ' + kinds().map((k, i) => (k.trim() || 'answer ' + (i + 1)) + ' ' + counts.perKind[i]).join(' · ') + ' · none ' + counts.none + '.'));
   if (now) {
     const bars = el('div', 'bars');
-    for (const [label, v, mine] of [['Your model', now.trained, true], ['Commonest key', now.majority], ['Untrained', now.untrained]]) {
+    for (const [label, v, mine] of [['Your model', now.trained, true], ...(fromEncoder() && check.plain != null ? [['From nothing, same keys', check.plain]] : []), ['Commonest key', now.majority], ['Untrained', now.untrained]]) {
       const b = el('div', 'bar' + (mine ? ' mine' : '')), track = el('div', 'track'), fill = el('div', 'fill'); fill.style.width = Math.round(v * 100) + '%'; track.append(fill);
       b.append(el('span', null, label), track, el('span', null, Math.round(v * 100) + '%')); bars.append(b);
     }
@@ -312,7 +342,7 @@ function showItem() {
   const item = queue.shift();
   if (!item) { sheet.replaceChildren(el('p', 'verdict', 'Every item in your texts is keyed or skipped. Add texts to key more.')); return; }
   shown++;
-  const t = el('div', 'item'); const [a, b] = item.text.split('\n'); t.append(a); if (b) t.append(el('span', 'second', b));
+  const t = el('div', 'item'); t.append(itemView(item.text, 192));
   const presses = el('div', 'presses');
   const press = (label, key, hint) => { const p = button('', 'btn', () => { if (key === 's') skipped.add(item.id); else addKey(item, key); showItem(); }); p.dataset.press = hint.toLowerCase(); p.append(el('b', null, label), el('small', null, hint)); return p; };
   kinds().forEach((k, i) => presses.append(press(k, i + 1, String(i + 1))));
@@ -330,7 +360,7 @@ function showKeys() {
         kinds().forEach((name, j) => { const o = el('option', null, name || 'answer ' + (j + 1)); o.value = j + 1; s.append(o); });
         const o = el('option', null, 'none'); o.value = 0; s.append(o); s.value = k.key; s.onchange = () => { changeKey(k.id, Number(s.value)); fill(); };
         let asked = false; const del = button('Delete', 'btn q', () => { if (!asked) { asked = true; del.textContent = 'Really delete?'; return; } deleteKey(k.id); fill(); });
-        r.append(el('span', null, k.text.replace('\n', ' / ').slice(0, 160)), s, del); list.append(r);
+        r.append(k.text.startsWith('img:') ? itemView(k.text, 40) : el('span', null, k.text.replace('\n', ' / ').slice(0, 160)), s, del); list.append(r);
       });
     };
     fill(); box.append(list);
@@ -352,9 +382,15 @@ function testerSheet() {
   const run = () => {
     const text = two ? a.value.trim() + '\n' + b.value.trim() : a.value.trim();
     if (!text.trim()) return toast('Write or paste a ' + unit() + ' first.');
-    const x = hashed(text), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
+    const x = feat(text), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
     out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x)));
   };
+  if (isImage()) {   // an image to test: chosen from a file, shrunk here, answered here
+    const file = el('input'), shown = el('div', 'item'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
+    file.onchange = async () => { const [t] = await picturesOf([...file.files].slice(0, 1)); if (!t) return; shown.replaceChildren(itemView(t, 128)); const x = feat(t), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
+      out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x))); file.value = ''; };
+    const row = el('div', 'row'); row.append(button('Choose an image', 'btn go', () => file.click()), file); box.append(row, shown, out); return;
+  }
   box.append(a); if (two) box.append(b);
   const row = el('div', 'row'); row.append(button('Answer', 'btn go', run)); box.append(row, out);
 }
@@ -383,8 +419,12 @@ function modelObject() {
   return {
     format: 'NSMnum model', made_with: 'ek-ungli ' + VERSION, name: doc.name || 'Unnamed model', about: doc.about, blocks: doc.slots,
     answers: kinds().map((k) => k.trim()), none: 'The place after the answers is none, which code reads as don’t know.',
-    starts_from: 'nothing: every weight was learnt from the keys',
-    reads: 'Each text becomes ' + DIMS + ' counts of its words, its pairs of neighbouring words and the three-letter pieces inside its words, placed by a hash and scaled to length one (hashed() in the code). Two sentences are given as one text with a line break between them.',
+    starts_from: fromEncoder() ? 'a frozen image encoder, DINOv2-small (Meta, Apache-2.0), unchanged; only the head was learnt from the keys' : 'nothing: every weight was learnt from the keys',
+    reads: ['numbers', 'a window of sensor readings'].includes(doc.slots.reads) ? 'Each row of numbers becomes ' + DIMS + ' counts of how big each number is, how each changes from the one before, and how the last compares with the rest, placed by a hash and scaled to length one (features() in the code).'
+      : isImage() && fromEncoder() ? 'Each image is placed whole on a white square of 224 by 224 pixels and read by a frozen image encoder, DINOv2-small (Meta, Apache-2.0), which gives 384 numbers; the head reads those, scaled to length one (encoder/encoder.js and features() in the code).'
+      : isImage() ? 'Each image is shrunk to ' + SIDE + ' by ' + SIDE + ' colour pixels on white (imageText() in the code), and becomes ' + DIMS + ' counts of the brightness, colour and edge directions in each of sixteen parts, and of how much of it is white page and how much is edge, placed by a hash and scaled to length one (features() in the code).'
+      : doc.slots.reads === 'codes' ? 'Each code becomes ' + DIMS + ' counts of the code and each of its beginnings, placed by a hash and scaled to length one (features() in the code).'
+      : 'Each text becomes ' + DIMS + ' counts of its words, its pairs of neighbouring words and the three-letter pieces inside its words, placed by a hash and scaled to length one (hashed() in the code). Two sentences are given as one text with a line break between them.',
     head: doc.model.head, measured: doc.model.measured, trained_on: doc.model.trainedOn,
     keys: 'The keys stay with the person who keyed them; this file holds only what was learnt from them.',
   };
@@ -394,7 +434,7 @@ function modelObject() {
 async function share() {
   const m = modelObject();
   let link;
-  try { link = new URL('run.html', location.href).href + '#m=' + await pack({ name: m.name, about: m.about, answers: m.answers, reads: doc.slots.reads, measured: m.measured, head: m.head }); }
+  try { link = new URL('run.html', location.href).href + '#m=' + await pack({ name: m.name, about: m.about, answers: m.answers, reads: doc.slots.reads, starts: doc.slots['starts from'], measured: m.measured, head: m.head }); }
   catch (e) { return toast('This browser cannot make a share link; send the Model file instead.'); }
   const long = link.length > 60000;
   dialog((box) => {
@@ -418,7 +458,7 @@ function moduleText() {
 ${MODELJS}
 export const MODEL = ${JSON.stringify(m)};
 export function answer(text, second) {
-  const p = place(MODEL.head, hashed(second == null ? String(text) : text + '\\n' + second));
+  const p = place(MODEL.head, features(MODEL.blocks.reads, second == null ? String(text) : text + '\\n' + second, MODEL.blocks['starts from']));
   return p < MODEL.answers.length ? MODEL.answers[p] : null;
 }
 `;
@@ -443,7 +483,7 @@ p.small{color:#56605c;font-size:14px}
 ${m.about ? `<p>${esc(m.about)}</p>` : ''}
 <p class="small">It answers with one of: ${m.answers.map(esc).join(', ')}; or none, which means don’t know. On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. It runs on this device; nothing is sent anywhere.</p>
 <div class="slate">
-<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : 'Paste or write a ' + unit()}"></textarea>
+${isImage() ? '<input id="a" type="file" accept="image/*" aria-label="An image">' : `<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : 'Paste or write a ' + unit()}"></textarea>`}
 ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sentence"></textarea>' : ''}
 <button id="go" type="button">Answer</button>
 <p id="out" aria-live="polite"></p>
@@ -453,7 +493,7 @@ ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sente
 <script type="module">
 ${moduleText().replace(/<\/script/gi, '<\\/script')}
 const b = document.getElementById('b');
-document.getElementById('go').onclick = () => { const r = answer(document.getElementById('a').value, b ? b.value : undefined); document.getElementById('out').textContent = r === null ? 'none: don’t know' : r; };
+document.getElementById('go').onclick = async () => { const a = document.getElementById('a'), r = a.type === 'file' ? (a.files[0] ? answer(await (MODEL.blocks['starts from'] === 'a frozen image encoder' ? (await import('https://ek-ungli.syntax.prayasabhinav.net/encoder/encoder.js')).encodedPicture : pictureOf)(a.files[0])) : undefined) : answer(a.value, b ? b.value : undefined); if (r !== undefined) document.getElementById('out').textContent = r === null ? 'none: don’t know' : r; };
 </script>
 </body></html>
 `;
@@ -464,7 +504,7 @@ function showTry() {
   dialog((box) => {
     const keyed = new Set(keysNow().map((k) => k.id)), fresh = items().filter((i) => !keyed.has(i.id)), list = fresh.length ? fresh : items();
     const blankHead = untrainedHead(DIMS, K()), names = [...kinds(), 'none'];
-    const rows = list.map((i) => { const x = hashed(i.text); return { text: i.text, before: place(blankHead, x), after: place(doc.model.head, x) }; });
+    const rows = list.map((i) => { const x = feat(i.text); return { text: i.text, before: place(blankHead, x), after: place(doc.model.head, x) }; });
     const differ = rows.filter((r) => r.before !== r.after).length;
     box.append(el('h2', null, 'Untrained and trained'), el('p', null, (fresh.length ? 'The ' + units(rows.length) + ' of your texts you have not keyed' : 'Every item of your texts is keyed, so these are the keyed ones') + ', answered by the same model twice: once untrained, once trained on your keys.'));
     box.append(el('p', 'count-paper', 'They give different answers for ' + differ + ' of ' + rows.length + '.'));
@@ -473,7 +513,7 @@ function showTry() {
     names.forEach((n, c) => { const r = el('tr'); r.append(el('td', null, n), el('td', null, String(tally('before')[c])), el('td', null, String(tally('after')[c]))); tb.append(r); });
     box.append(tb);
     const t2 = el('table', 'try'), h2 = el('tr'); [unit()[0].toUpperCase() + unit().slice(1), 'Untrained', 'Trained'].forEach((h) => h2.append(el('th', null, h))); t2.append(h2);
-    for (const r of rows.slice(0, 40)) { const tr = el('tr'); tr.append(el('td', null, r.text.replace('\n', ' / ')), el('td', null, names[r.before]), el('td', r.before !== r.after ? 'diff' : null, names[r.after])); t2.append(tr); }
+    for (const r of rows.slice(0, 40)) { const tr = el('tr'), first = el('td'); first.append(r.text.startsWith('img:') ? itemView(r.text, 48) : r.text.replace('\n', ' / ')); tr.append(first, el('td', null, names[r.before]), el('td', r.before !== r.after ? 'diff' : null, names[r.after])); t2.append(tr); }
     box.append(t2);
     if (rows.length > 40) box.append(el('p', 'count-paper', 'The first 40 are shown.'));
   });
@@ -506,7 +546,7 @@ function reading() {
   const odd = (doc.slots.does === 'matches' && doc.slots['answers with'] && doc.slots['answers with'] !== 'an item') ? '“matches” answers with an item from a list written in advance; the slots say otherwise.'
     : (doc.slots.does === 'sorts' && doc.slots['answers with'] === 'an item') ? '“sorts” answers with a kind, or yes or no; “an item” goes with “matches”.' : null;
   if (odd) r.append(el('p', 'warn', odd));
-  r.append(el('h3', null, 'What it starts from'), el('p', null, 'Nothing: no trained model is under it. Each ' + unit() + ' becomes ' + DIMS.toLocaleString('en-GB') + ' counts of its words, its pairs of neighbouring words and the three-letter pieces inside its words, and the model learns one weight for each count and each answer, from your keys alone. It writes nothing; it only gives an answer from the list.'));
+  r.append(el('h3', null, 'What it starts from'), el('p', null, fromEncoder() ? 'A frozen image encoder, DINOv2-small (Meta, Apache-2.0), trained on images alone and writing no text: it turns each image into 384 numbers, and the model learns one weight for each number and each answer, from your keys alone. The encoder itself is not changed.' : 'Nothing: no trained model is under it. Each ' + unit() + ' becomes ' + DIMS.toLocaleString('en-GB') + ' counts of ' + (isImage() ? 'the brightness, colour and edges in each part of a small copy of the image' : doc.slots.reads === 'codes' ? 'the code and each of its beginnings' : NOT_TEXT.includes(doc.slots.reads) ? 'how big each number is, how each changes from the one before, and how the last compares with the rest' : 'its words, its pairs of neighbouring words and the three-letter pieces inside its words') + ', and the model learns one weight for each count and each answer, from your keys alone. It writes nothing; it only gives an answer from the list.'));
   r.append(el('h3', null, 'How it is tested'), el('p', null, 'On your own keys, given blind: ' + FOLDS + ' rounds, each keeping a fifth of your keys out of training and asking the model about them. It is compared with always giving your commonest key, and with the same model untrained.'));
   if (doc.unplaced.length) { r.append(el('h3', null, 'Not on this page')); for (const [k, v, from] of doc.unplaced) r.append(el('p', 'sub', from + '’s record has “' + v + '” for ' + k + '. ek-ungli has no block for it; ungli lays it out.')); }
   const near = nearest();

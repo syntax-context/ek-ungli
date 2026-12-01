@@ -1,6 +1,6 @@
 # How to use ek-ungli
 
-ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model that reads a sentence, two sentences or a passage and answers with one of a few answers you name, or with none, which code reads as *don't know*. It writes nothing. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it agrees with keys it was not trained on well enough to pass the gate in step 5.
+ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model that reads a sentence, two sentences or a passage, or something that is not text (a row of numbers, a window of sensor readings, codes, or an image such as a photograph or a diagram), and answers with one of a few answers you name, or with none, which code reads as *don't know*. It writes nothing. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it agrees with keys it was not trained on well enough to pass the gate in step 5.
 
 This guide goes through the page in the order you use it. It is the page's **Help** menu, and it can be downloaded as a designed PDF with pictures of every part: https://ek-ungli.syntax.prayasabhinav.net/ek-ungli-help.pdf
 
@@ -23,9 +23,9 @@ Six slots must be filled, and one of them is already filled for you: **learns fr
 | Slot | What it decides | Its blocks |
 |---|---|---|
 | does | the one thing the model does | sorts, matches |
-| reads | what goes into the model each time it answers | a sentence, two sentences, a passage |
+| reads | what goes into the model each time it answers | a sentence, two sentences, a passage, numbers, a window of sensor readings, codes, an image |
 | answers with | what comes out | a kind, yes or no, an item |
-| starts from | the trained model it begins from | nothing |
+| starts from | the trained model it begins from | nothing; for an image, also a frozen image encoder |
 | learns from | where its right answers come from | your own keys (fixed) |
 | runs on | where it answers once trained | a phone's browser, a small server |
 | data comes from | where your texts come from (optional) | texts people wrote, your own writing |
@@ -45,7 +45,9 @@ Each answer needs a name of its own. Removing an answer that has keys asks once,
 
 ## 3. Bring your texts
 
-Under **Your texts**, press **Add texts** and paste a text, or open one or more `.txt` files. ek-ungli cuts each text into the items you key, and the **reads** block decides how: into sentences (ending at a full stop, a question mark, an exclamation mark or a danda), into pairs of sentences that follow each other, or into passages of one paragraph each, of which it reads the first 250 words. It keeps up to 3,000 items. **Clear texts** removes the texts and keeps your keys.
+Under **Your texts**, press **Add texts** and paste a text, or open one or more `.txt` files. ek-ungli cuts each text into the items you key, and the **reads** block decides how: into sentences (ending at a full stop, a question mark, an exclamation mark or a danda), into pairs of sentences that follow each other, or into passages of one paragraph each, of which it reads the first 250 words. For numbers, sensor readings and codes, each line is one item: a row of numbers in order (*210, 205, 220, 215, 212, 480*), readings oldest first, or a code (*998313*). For an image, **Add texts** becomes **Add images**: each image you open is shrunk to 32 by 32 pixels in your browser, and that small copy is the item you key and what is kept; the image itself goes nowhere.
+
+An image model can start from **nothing**, reading the brightness, colours and edges of that small copy, or from **a frozen image encoder**, DINOv2-small (Meta, Apache-2.0), which turns each image into 384 numbers and never writes text; only the weights after it are learnt from your keys. The encoder is downloaded once, about 40 MB, from ek-ungli itself. With the encoder chosen, the slate also shows how the same keys do from nothing, so you can see what the encoder adds. Starting from nothing is enough for clean drawings; for photographs, scans and real charts the encoder does far better. It keeps up to 3,000 items. **Clear texts** removes the texts and keeps your keys.
 
 Keep the items you will test the model on out of ek-ungli altogether. Anything added here can be keyed and trained on.
 

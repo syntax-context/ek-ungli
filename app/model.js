@@ -1,7 +1,8 @@
 // One NSMnum as it answers. It starts from nothing: no trained model is under it, and every weight is learnt from the keys.
 // What it reads becomes a list of counts, one weight for each count and each answer gives each answer a score, and the place
-// of the highest is the answer; the last place is none, which code reads as don't know. No DOM and nothing fetched here, so
-// the page, the tests and every exported model run this same file (build.py puts its text into the page for the exports).
+// of the highest is the answer; the last place is none, which code reads as don't know. Nothing fetched here, and no DOM except
+// pictureOf(), which only a browser calls, so the page, the tests and every exported model run this same file (build.py puts its text
+// into the page for the exports).
 
 export const DIMS = 4096;   // the length of the list of counts
 
@@ -26,6 +27,104 @@ export function hashed(text) {
   const idx = [...counts.keys()].filter((i) => counts.get(i) !== 0), val = idx.map((i) => counts.get(i));
   const length = Math.hypot(...val) || 1;
   return { idx, val: val.map((v) => v / length) };
+}
+
+// Models that read no text (his words, 1 December 2026: "add examples of non-reader models too - routes and models"): numbers, a window
+// of sensor readings, or codes become counts in the same DIMS places, so one head and one trainer serve them all; text goes on through
+// hashed() unchanged. features(reads, input) is what every caller uses, with the model's own "reads".
+const NUMERIC = new Set(['numbers', 'a window of sensor readings']);
+// what to put in an ask box for a model that reads no text (none for text)
+export const askFor = (reads) => ({ 'an image': 'Choose an image', 'numbers': 'Numbers in order, such as 210, 205, 230', 'a window of sensor readings': 'Readings in order, oldest first, such as 80, 72, 61, 50', 'codes': 'A code, such as 998313' })[reads];
+export const ENCODER = 'a frozen image encoder';   // the one start that is not nothing: an image model may start from it (encoder/encoder.js)
+export function features(reads, input, starts) {
+  if (NUMERIC.has(reads)) return counted(numberFeatures(String(input)));
+  if (reads === 'codes') return counted(codeFeatures(String(input)));
+  if (reads === 'an image') return starts === ENCODER ? encoded(String(input)) : counted(imageFeatures(String(input)));
+  return hashed(String(input));
+}
+function counted(feats) {   // as hashed() counts: a place by hash, a sign from the same hash, scaled to length one
+  const counts = new Map();
+  for (const f of feats) { const h = fnv(f), i = h % DIMS; counts.set(i, (counts.get(i) || 0) + (h >>> 31 ? -1 : 1)); }
+  const idx = [...counts.keys()].filter((i) => counts.get(i) !== 0), val = idx.map((i) => counts.get(i));
+  const length = Math.hypot(...val) || 1;
+  return { idx, val: val.map((v) => v / length) };
+}
+// Numbers, in order (a row of readings, a month's units): how big each is (its power of ten and first one or two digits), where it
+// stands, how each changes from the one before, and how the last compares with the rest and with the first. A ratio is put in one of
+// seven bands; below zero only the direction of a change is counted.
+const BANDS = [[0.5, 'far below'], [0.8, 'below'], [0.95, 'a little below'], [1.05, 'level'], [1.25, 'a little above'], [2, 'above'], [Infinity, 'far above']];
+const band = (a, b) => (a > 0 && b > 0 ? BANDS.find(([t]) => a / b < t)[1] : a > b ? 'up' : a < b ? 'down' : 'level');
+function size(v) {
+  if (v === 0) return ['0', '0'];
+  const e = Math.floor(Math.log10(Math.abs(v))), m = Math.abs(v) / 10 ** e, s = v < 0 ? '-' : '';
+  return [`${s}e${e} ${Math.floor(m)}`, `${s}e${e} ${Math.floor(m * 10) / 10}`];
+}
+function numberFeatures(text) {
+  const v = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number).slice(0, 64), f = ['count ' + v.length];
+  if (!v.length) return f;
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length, last = v[v.length - 1];
+  v.forEach((x, i) => { const [c, d] = size(x); f.push(`p${i} ${c}`, `p${i} ${d}`, `v ${c}`); if (i) { const b = band(x, v[i - 1]); f.push('step ' + b, `step${i} ${b}`); } });
+  f.push(...size(last).map((s) => 'last ' + s));
+  if (v.length > 1) f.push('last to the rest ' + band(last, mean(v.slice(0, -1))), 'last to first ' + band(last, v[0]));
+  return f;
+}
+// Codes (an HSN or SAC code, a PIN code, a diagnosis code): each code whole and each of its beginnings, since a code's first digits
+// usually say its family (every SAC code for a service begins 99).
+function codeFeatures(text) {
+  const f = [];
+  for (const c of (text.toUpperCase().match(/[A-Z0-9.]+/g) || []).slice(0, 32)) { f.push('code ' + c); for (let n = 1; n < Math.min(c.length, 7); n++) f.push(`code${n} ${c.slice(0, n)}`); }
+  return f;
+}
+
+// Images (his words, 1 December 2026: "can ek-ungli have image and diagram as data too?"): a picture, a photograph or a diagram, is
+// shrunk where it is opened to SIDE by SIDE colour pixels on white, and that copy, written as 'img:' and its bytes in base64, is the item;
+// the model never sees more than that. Counted, in each of sixteen parts of the picture: how bright it is, its colour, and the direction of
+// its edges; and over the whole, how much of it is white page and how much is edge, which is what sets a diagram or a chart apart from a
+// photograph. As everywhere here, it starts from nothing: no image model is under it.
+export const SIDE = 32;
+export function imageText(rgba, w, h) {   // any RGBA pixels, w by h, to the item; each small pixel is the mean of the pixels it covers
+  const out = new Uint8Array(SIDE * SIDE * 3);
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
+    const x0 = Math.floor(x * w / SIDE), x1 = Math.max(x0 + 1, Math.floor((x + 1) * w / SIDE)), y0 = Math.floor(y * h / SIDE), y1 = Math.max(y0 + 1, Math.floor((y + 1) * h / SIDE));
+    const sum = [0, 0, 0]; let n = 0;
+    for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { const i = (yy * w + xx) * 4, a = rgba[i + 3] / 255; for (let c = 0; c < 3; c++) sum[c] += rgba[i + c] * a + 255 * (1 - a); n++; }
+    for (let c = 0; c < 3; c++) out[(y * SIDE + x) * 3 + c] = Math.round(sum[c] / n);
+  }
+  let bin = ''; for (const b of out) bin += String.fromCharCode(b);
+  return 'img:' + btoa(bin);
+}
+export async function pictureOf(file) {   // in a browser: an image file, or anything createImageBitmap takes, to the item
+  const bmp = await createImageBitmap(file), k = Math.min(1, 512 / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+  const c = new OffscreenCanvas(w, h), g = c.getContext('2d'); g.drawImage(bmp, 0, 0, w, h);
+  return imageText(g.getImageData(0, 0, w, h).data, w, h);
+}
+// An image that starts from the encoder: the encoder's 384 numbers kept in the item after '|emb:', one signed byte each, scaled to length one.
+// An item without them (an image added before the encoder was chosen) gives nothing.
+function encoded(text) {
+  const m = /\|emb:([A-Za-z0-9+/=]+)$/.exec(text); if (!m) return { idx: [], val: [] };
+  const raw = atob(m[1]), v = Array.from(raw, (c) => (c.charCodeAt(0) << 24) >> 24), length = Math.hypot(...v) || 1;
+  return { idx: v.map((_, i) => i), val: v.map((x) => x / length) };
+}
+function imageFeatures(text) {
+  if (!text.startsWith('img:')) return [];
+  const raw = atob(text.slice(4).split('|')[0]); if (raw.length !== SIDE * SIDE * 3) return [];
+  const px = (x, y) => { const i = (y * SIDE + x) * 3; return [raw.charCodeAt(i), raw.charCodeAt(i + 1), raw.charCodeAt(i + 2)]; };
+  const grey = (x, y) => { const [r, g, b] = px(x, y); return 0.299 * r + 0.587 * g + 0.114 * b; };
+  const f = []; let white = 0, edges = 0;
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
+    const [r, g, b] = px(x, y), v = grey(x, y), hi = Math.max(r, g, b), lo = Math.min(r, g, b), part = 'p' + ((y >> 3) * 4 + (x >> 3));
+    f.push(`${part} light ${v < 64 ? 0 : v < 128 ? 1 : v < 192 ? 2 : 3}`);
+    let hue = 'grey';
+    if (hi - lo >= 30) { const d = hi - lo, hh = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4; hue = 'hue ' + Math.floor(hh); }
+    f.push(`${part} ${hue}`, 'all ' + hue);
+    if (v > 230 && hi - lo < 20) white++;
+    if (x > 0 && x < SIDE - 1 && y > 0 && y < SIDE - 1) {
+      const gx = grey(x + 1, y) - grey(x - 1, y), gy = grey(x, y + 1) - grey(x, y - 1);
+      if (Math.hypot(gx, gy) > 40) { const o = Math.floor((((Math.atan2(gy, gx) + Math.PI) % Math.PI) / Math.PI) * 4) % 4; f.push(`${part} edge ${o}`, 'all edge ' + o); edges++; }
+    }
+  }
+  f.push('white ' + Math.round(white / (SIDE * SIDE) * 10), 'edges ' + Math.round(edges / (SIDE * SIDE) * 20));
+  return f;
 }
 
 export const scores = (head, x) => head.weights.map((row, c) => x.idx.reduce((s, i, k) => s + row[i] * x.val[k], head.bias[c]));

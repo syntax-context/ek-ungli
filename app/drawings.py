@@ -67,6 +67,20 @@ DRAWINGS = {
         text_lines(14, 16, [92, 80, 88, 70, 86, 60], D) + box(10, 26, 100, 17, Y, 3) + line(14, 31, 102, 31, C) + line(14, 38, 90, 38, C),
     ("reads", "a passage"):
         box(10, 10, 74, 60, Y, 4) + text_lines(16, 20, [60, 54, 62, 48, 58, 40, 52], C) + char(102, 48, "?", Y, 26),
+    # reads that are not text (1 December 2026): a row of numbers, the last of them read against the rest; a window over a sensor's line;
+    # codes, whose first digits are the part the model leans on
+    ("reads", "numbers"):
+        "".join(box(6 + i * 19, 28, 16, 22, Y if i == 4 else C, 3) + char(14 + i * 19, 44, d, Y if i == 4 else C, 12) for i, d in enumerate("21324")) +
+        line(8, 60, 98, 60, D) + arrow(101, 39, 115, D),
+    ("reads", "a window of sensor readings"):
+        line(8, 66, 112, 66, D) + f'<path d="M10 52L22 48L34 50L46 44L58 46L70 36L82 30L94 22L106 18" stroke="{C}" stroke-width="2"/>' +
+        box(66, 12, 44, 50, Y, 3, dash=True) + dots(70, 72, 9, 1, 4.6, D, .9),
+    ("reads", "an image"):   # a picture shrunk to a small grid of pixels, which is all the model reads
+        box(8, 12, 50, 56, C, 4) + f'<path d="M12 60L28 38L38 50L46 42L54 60" stroke="{C}" stroke-width="2"/>' + f'<circle cx="44" cy="26" r="5" stroke="{Y}" stroke-width="2"/>' +
+        arrow(62, 40, 76, D) + box(80, 22, 32, 32, Y, 2) + "".join(line(80 + i * 8, 22, 80 + i * 8, 54, D, 1) + line(80, 22 + i * 8, 112, 22 + i * 8, D, 1) for i in range(1, 4)),
+    ("reads", "codes"):
+        box(14, 26, 92, 28, C, 5) + dot(22, 40, 2.4, D) + char(42, 46, "9", Y, 16) + char(54, 46, "9", Y, 16) + char(66, 46, "8", C, 16) +
+        char(78, 46, "3", C, 16) + char(90, 46, "1", C, 16) + line(36, 60, 60, 60, Y, 3),
     ("answers with", "a kind"):
         model(18) + arrow(42, 40, 56, C) +
         '<circle cx="70" cy="28" r="7" stroke="#efeee6" stroke-width="2"/>' +
@@ -82,6 +96,10 @@ DRAWINGS = {
     ("starts from", "nothing"):
         box(8, 22, 34, 36, D, 4, dash=True) + arrow(46, 40, 60, D) + f'<path d="M48 34L56 46M56 34L48 46" stroke="{C}" stroke-width="2"/>' +
         box(66, 14, 46, 52, C, 6) + dots(74, 22, 6, 7, 6, D, 1),   # no trained model under it: every weight starts empty
+    ("starts from", "a frozen image encoder"):   # a picture through a fixed model that gives numbers, never words; only the head after it learns
+        box(6, 22, 26, 36, C, 3) + f'<path d="M9 52L17 40L23 47L29 40" stroke="{C}" stroke-width="2"/>' + arrow(34, 40, 44, D) +
+        box(46, 14, 34, 52, D, 4, fill="#243230") + char(63, 46, "❄", D, 16) + arrow(82, 40, 90, D) +
+        "".join(line(94, 18 + i * 9, 94 + (6, 14, 9, 17, 11)[i], 18 + i * 9, Y if i == 3 else C, 2.5) for i in range(5)),
     ("learns from", "your own keys"):
         box(10, 10, 100, 28, C, 4) + line(18, 24, 92, 24) +
         box(16, 48, 22, 22, Y, 4, fill="rgba(230,207,78,.18)") + char(27, 64, "1", Y) +
@@ -100,6 +118,12 @@ DRAWINGS = {
     ("data comes from", "your own writing"):
         box(18, 8, 62, 66, C, 4) + text_lines(26, 20, [46, 40, 44, 36, 42], D) + line(26, 55, 58, 55, Y) +
         f'<path d="M64 55L96 23L104 31L72 63L62 65Z" stroke="{Y}" stroke-width="2"/>' + line(92, 27, 100, 35, Y),
+    ("data comes from", "recordings made for it"):
+        box(10, 14, 46, 52, C, 6) + f'<path d="M18 50A15 15 0 0 1 48 50" stroke="{D}" stroke-width="2"/>' + line(33, 50, 42, 36, Y, 2.5) + dot(33, 50, 2.4, Y) +
+        arrow(60, 40, 72, D) + f'<path d="M76 44L82 34L88 48L94 28L100 44L106 38L112 40" stroke="{Y}" stroke-width="2"/>',
+    ("data comes from", "rows code made from templates"):
+        box(8, 12, 46, 24, D, 3, dash=True) + line(14, 24, 24, 24, C) + box(27, 19, 12, 10, Y, 2) + line(42, 24, 48, 24, C) + arrow(58, 24, 70, D) +
+        "".join(line(74, 14 + i * 10, 96, 14 + i * 10, C) + box(98, 10 + i * 10, 12, 8, Y, 2) for i in range(6)),
     ("how many", "a few dozen"):
         dots(18, 28, 12, 3, 7.5, C, 1.8),
     ("how many", "a few hundred"):

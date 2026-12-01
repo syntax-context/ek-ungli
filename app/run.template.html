@@ -44,6 +44,8 @@
 .go { border: 0; border-radius: 999px; padding: 7px 20px; background: var(--chalk); color: var(--slate); cursor: pointer; font: 600 15px var(--text); }
 .go.alt { background: none; color: var(--chalk); border: 1px solid var(--dust); }
 .one-out { font: 400 30px/1.25 var(--hand); color: var(--yellow); min-height: 1.3em; margin: 12px 0 0; }
+.pic-out { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+.pic-out b { font: 400 24px/1.25 var(--hand); color: var(--yellow); }
 .note { font-size: 13.5px; color: var(--chalk-dim); margin: 8px 0; }
 .summary { font: 400 19px/1.35 var(--hand); color: var(--yellow); margin: 12px 0 6px; }
 .results { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 8px; }
@@ -84,7 +86,9 @@
       <textarea id="a"></textarea>
       <textarea id="b" placeholder="Second sentence" aria-label="Second sentence" hidden></textarea>
       <button type="button" class="go" id="answer">Answer</button>
+      <input type="file" id="pics" accept="image/*" multiple hidden><button type="button" class="go" id="choose" hidden>Choose images</button>
       <p class="one-out" id="oneOut"></p>
+      <ol class="pic-out" id="picOut" hidden></ol>
     </section>
     <section class="slate pane many" id="many" hidden>
       <textarea id="lines" aria-label="Items, one a line"></textarea>

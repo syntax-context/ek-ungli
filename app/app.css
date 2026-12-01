@@ -224,3 +224,6 @@ header nav .navlink { display: inline-block; border: 1px solid var(--dust); colo
 header nav .navlink:hover { border-color: var(--chalk); background: var(--slate-2); }
 .sharelink { width: 100%; min-height: 84px; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; background: #fbfaf6; font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; }
 .box a.btn { display: inline-block; text-decoration: none; color: inherit; }
+
+/* an image item: the small copy the model reads, shown large with square pixels (1 December 2026) */
+canvas.pic { image-rendering: pixelated; border-radius: 6px; box-shadow: 0 0 0 1px rgba(239,238,230,.35); vertical-align: middle; }

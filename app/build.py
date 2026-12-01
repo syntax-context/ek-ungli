@@ -24,12 +24,12 @@ VERSION = (HERE / "VERSION").read_text().strip()
 # or anywhere JavaScript runs. Each answer it gives is a kind from a list, so the jobs are the two that answer from a list.
 BLOCKS = {
     "does": ["sorts", "matches"],
-    "reads": ["a sentence", "two sentences", "a passage"],
+    "reads": ["a sentence", "two sentences", "a passage", "numbers", "a window of sensor readings", "codes", "an image"],   # the last four read no text (1 December 2026)
     "answers with": ["a kind", "yes or no", "an item"],
-    "starts from": ["nothing"],
+    "starts from": ["nothing", "a frozen image encoder"],   # the encoder for images only (his words, 1 December 2026: "visual base model...", then "Let the maker choose")
     "learns from": ["your own keys"],   # fixed, not a block: keying is compulsory, as in taali (Prayas, 30 November 2026)
     "runs on": ["a phone's browser", "a small server"],
-    "data comes from": ["texts people wrote", "your own writing"],
+    "data comes from": ["texts people wrote", "your own writing", "recordings made for it", "rows code made from templates"],
     "how many": ["a few dozen", "a few hundred", "a few thousand"],
 }
 types = {t["name"]: t for t in syntax["element_types"]}
@@ -67,6 +67,11 @@ run = (HERE / "run.template.html").read_text()   # Run a model: opens a model so
 for k, v in {"VERSION": VERSION, "MARK": mark}.items(): run = run.replace("{{" + k + "}}", v)
 (out / "run.html").write_text(run)
 for f in ("app.css", "app.js", "model.js", "keying.js", "run.js", "share.js"): shutil.copy(HERE / f, out / f)
+# the image encoder's files, fetched by encoder/fetch.sh (out of git): the build stops without them, since the block that names them would fail
+ENC = ("encoder.js", "NOTICE.md", "dinov2-small-q.onnx", "ort.wasm.bundle.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm")
+if missing := [f for f in ENC if not (HERE / "encoder" / f).exists()]: raise SystemExit("the image encoder's files are missing (" + ", ".join(missing) + "): run app/encoder/fetch.sh")
+(out / "encoder").mkdir()
+for f in ENC: shutil.copy(HERE / "encoder" / f, out / "encoder" / f)
 shutil.copy(SRC / "brand" / "ek-ungli-tile.svg", out / "favicon.svg")
 for f in ("og.png", "icon-32.png", "icon-180.png"):
     if (SRC / "brand" / f).exists(): shutil.copy(SRC / "brand" / f, out / f)

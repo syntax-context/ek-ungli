@@ -1,7 +1,7 @@
 // Run a model: open an NSMnum made in ek-ungli, from any file ek-ungli gives (model file, page, code, or a Save file with a trained
 // model), and run it on texts, one at a time or many at once. His words, 1 December 2026: "can we make browser tool to open file and
 // run model?". It uses model.js, the same code the page and every download run, so an answer here is the answer anywhere.
-import { hashed, place, DIMS } from '/model.js';
+import { features, place, DIMS, askFor, pictureOf } from '/model.js';
 import { unpack } from '/share.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,11 +14,11 @@ function readModel(text, fileName) {
   const inCode = /export const MODEL = (\{.*?\});\n/s.exec(text);   // the page and the code carry the model as one line of JSON
   try { o = inCode ? JSON.parse(inCode[1]) : JSON.parse(text); } catch (e) { throw new Error(`${fileName} is not a model ek-ungli made.`); }
   let m;
-  if (o.format === 'NSMnum model') m = { name: o.name, about: o.about, answers: o.answers, reads: o.blocks?.reads, head: o.head, measured: o.measured };
+  if (o.format === 'NSMnum model') m = { name: o.name, about: o.about, answers: o.answers, reads: o.blocks?.reads, starts: o.blocks?.['starts from'], head: o.head, measured: o.measured };
   else if (o.format === 'ek-ungli model') {
     if (!o.model?.head) throw new Error(`${fileName} is an ek-ungli Save file whose model has not passed yet, so it has nothing to run. Open it in ek-ungli and key until it passes.`);
     const yn = o.slots?.['answers with'] === 'yes or no';
-    m = { name: o.name, about: o.about, answers: yn ? ['yes', 'no'] : (o.kinds || []).map((k) => String(k).trim()), reads: o.slots?.reads, head: o.model.head, measured: o.model.measured };
+    m = { name: o.name, about: o.about, answers: yn ? ['yes', 'no'] : (o.kinds || []).map((k) => String(k).trim()), reads: o.slots?.reads, starts: o.slots?.['starts from'], head: o.model.head, measured: o.model.measured };
   } else throw new Error(`${fileName} is not a model ek-ungli made.`);
   const h = m.head, k = m.answers.length + 1;   // the answers, then none
   const fits = Array.isArray(h?.weights) && h.weights.length === k && h.weights.every((r) => Array.isArray(r) && r.length === DIMS) && Array.isArray(h.bias) && h.bias.length === k;
@@ -26,7 +26,7 @@ function readModel(text, fileName) {
   return { ...m, name: m.name || 'Unnamed model', two: m.reads === 'two sentences' };
 }
 
-const answer = (first, second) => { const p = place(M.head, hashed(M.two ? first + '\n' + (second || '') : first)); return p < M.answers.length ? M.answers[p] : null; };
+const answer = (first, second) => { const p = place(M.head, features(M.reads, M.two ? first + '\n' + (second || '') : first, M.starts)); return p < M.answers.length ? M.answers[p] : null; };
 const shown = (a) => (a === null ? 'none: don’t know' : a);
 const pct = (v) => Math.round(v * 100) + '%';
 
@@ -51,8 +51,10 @@ function show() {
     card.append(f);
   }
   card.hidden = false; $('work').hidden = false; $('cleared').hidden = true;
+  const pic = M.reads === 'an image';   // an image model: images are chosen from files, shrunk and answered here, one or many
+  $('a').hidden = pic; $('answer').hidden = pic; $('choose').hidden = !pic; $('picOut').hidden = true; $('tabMany').hidden = pic; if (pic) tab(true);
   $('b').hidden = !M.two;
-  $('a').placeholder = M.two ? 'First sentence' : 'Write or paste ' + (M.reads === 'a passage' ? 'a passage' : 'a sentence');
+  $('a').placeholder = M.two ? 'First sentence' : askFor(M.reads) || 'Write or paste ' + (M.reads === 'a passage' ? 'a passage' : 'a sentence');
   $('a').setAttribute('aria-label', $('a').placeholder);
   $('lines').placeholder = M.two ? 'One pair a line: the first sentence, a tab, the second.\nTo check the answers, add a tab and the answer you expect.' : 'One item a line.\nTo check the answers, add a tab and the answer you expect, such as:\nThe review has moved to room 12.\tvenue change';
   $('manyNote').textContent = 'Expected answers are optional: ' + [...M.answers, 'none'].join(', ') + '.';
@@ -127,6 +129,13 @@ drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); const 
 $('answer').onclick = () => { if (!$('a').value.trim()) { $('oneOut').textContent = 'Write or paste something first.'; return; } $('oneOut').textContent = shown(answer($('a').value, $('b').value)); };
 $('runAll').onclick = runAll;
 $('csv').onclick = csv;
+$('choose').onclick = () => $('pics').click();
+$('pics').onchange = async () => {
+  const out = $('picOut'); out.replaceChildren(); out.hidden = false; $('oneOut').textContent = '';
+  const read = M.starts === 'a frozen image encoder' ? (await import('/encoder/encoder.js')).encodedPicture : pictureOf;   // an encoder model reads through the encoder
+  for (const f of $('pics').files) { const li = el('li'); try { li.append(el('span', null, f.name), ' ', el('b', null, shown(answer(await read(f))))); } catch (e) { li.append(f.name + ': could not be read as an image'); } out.append(li); }
+  $('pics').value = '';
+};
 const tab = (one) => { $('tabOne').setAttribute('aria-selected', String(one)); $('tabMany').setAttribute('aria-selected', String(!one)); $('one').hidden = !one; $('many').hidden = one; };
 $('tabOne').onclick = () => tab(true);
 $('tabMany').onclick = () => tab(false);

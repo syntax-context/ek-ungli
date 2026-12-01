@@ -1,0 +1,4 @@
+dinov2-small-q.onnx
+ort.wasm.bundle.min.mjs
+ort-wasm-simd-threaded.mjs
+ort-wasm-simd-threaded.wasm
