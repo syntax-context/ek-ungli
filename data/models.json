@@ -1,0 +1,393 @@
+[
+ {
+  "slug": "rai",
+  "name": "rai",
+  "status": "released 29 September 2026",
+  "job": "points at the phrase in a short typed answer that answers a form's question, or at nothing; code decides whether the form is complete",
+  "elements": {
+   "does": "points",
+   "reads": "a passage",
+   "answers with": "a span",
+   "starts from": "a pointing reader",
+   "learns from": "rows a model wrote",
+   "runs on": "a small server",
+   "data comes from": "rows code made from templates",
+   "tested on": "a held-out set from the same source",
+   "how many": "tens of thousands"
+  },
+  "results": [
+   {
+    "value": "152 of 180",
+    "what": "honest English answers counted, with no non-answer counted",
+    "test": "a test set it never trained on, written in Claude Code",
+    "date": "29 September 2026"
+   },
+   {
+    "value": "64 of 96",
+    "what": "answers counted on forms it never trained on",
+    "test": "unseen forms, same threshold",
+    "date": "29 September 2026"
+   },
+   {
+    "value": "27 of 58",
+    "what": "Hinglish answers counted",
+    "test": "honest Hinglish answers it never trained on",
+    "date": "29 September 2026"
+   },
+   {
+    "value": "125 of 131",
+    "what": "Indian names counted as who",
+    "test": "names no training row contains",
+    "date": "29 September 2026"
+   }
+  ],
+  "notes": "Every test answer was written in Claude Code, and I chose the threshold on the same sets I report. Training the pointing with another seed moves a count by about thirty answers. Not measured on answers typed by people who use it.",
+  "built": true,
+  "public": "https://github.com/koherarchitecture/rai",
+  "by": "Prayas Abhinav",
+  "data": "34,800 rows (29,000 English and 5,800 Hinglish) that code made from templates, no person's words. A teacher reader that first read SQuAD 2.0's 126,689 public rows taught its scores."
+ },
+ {
+  "slug": "ram",
+  "name": "RAM",
+  "status": "released 15 October 2026",
+  "job": "for each act in a piece of office writing, points at who will do it, or at nobody",
+  "elements": {
+   "does": "points",
+   "reads": "a passage",
+   "answers with": "a span",
+   "starts from": "a pointing reader",
+   "learns from": "rows a model wrote",
+   "runs on": "a small server",
+   "data comes from": "rows code made from templates",
+   "tested on": "sets keyed by hand",
+   "how many": "tens of thousands"
+  },
+  "results": [
+   {
+    "value": "178 of 178",
+    "what": "acts right, against 162 of 178 for a sentence parser alone",
+    "test": "five sets of notings written by models and keyed by hand",
+    "date": "15 October 2026"
+   },
+   {
+    "value": "39 against 38",
+    "what": "acts right, RAM against the parser alone, on plain notings",
+    "test": "plain notings",
+    "date": "15 October 2026"
+   }
+  ],
+  "notes": "On plain writing a parser does nearly as well; RAM is ahead on messier prose. Every set was seen and led to a fix, so none is blind, and none was written by people who write notings for a living.",
+  "built": true,
+  "public": "https://github.com/koherarchitecture/ram",
+  "by": "Prayas Abhinav",
+  "data": "14,000 rows that code built from word lists."
+ },
+ {
+  "slug": "coherence-v2",
+  "name": "Coherence v2",
+  "status": "a spec in Koher's scratch since 10 November 2026; a technical check on synthetic data on 11 November 2026; nothing built for people, nothing keyed",
+  "job": "for each claim in a design concept, points at the number of the sentence it rests on, or at none; code builds a picture of what is held up and what hangs, and no model writes a word",
+  "elements": {
+   "does": "points",
+   "reads": "a passage",
+   "answers with": "an item",
+   "starts from": "a pointing reader",
+   "learns from": "your own keys"
+  },
+  "results": [],
+  "notes": "Coherence v1, the live tool at coherence-demo.koher.app, is not an NSMnum: its DeBERTa classifier sorts the whole statement and a hosted model writes the narration. v2 merges Sounding into it.",
+  "built": false,
+  "queued": true,
+  "by": "Prayas Abhinav"
+ },
+ {
+  "slug": "aadha",
+  "name": "aadha",
+  "status": "released 13 November 2026; release 0.8.1 on 15 November 2026 (code on GitHub, weights on Hugging Face as prayasabhinav/aadha)",
+  "job": "gives each sentence of a text one of four marks: story, the good noise, common coin or unwanted noise; code says what the marks mean for the piece, and in teetar aadhi bater turned them into the balance an animal dances to",
+  "elements": {
+   "does": "sorts",
+   "reads": "a sentence",
+   "answers with": "a kind",
+   "starts from": "an encoder with a new head",
+   "learns from": "another model's labels",
+   "runs on": "a small server",
+   "data comes from": "texts people wrote",
+   "tested on": "your keys, given blind",
+   "how many": "tens of thousands"
+  },
+  "results": [
+   {
+    "value": "576 of 603",
+    "what": "sentences marked as I marked them (Haiku 441, Sonnet 456)",
+    "test": "603 sentences I marked before any model saw them",
+    "date": "30 October 2026"
+   },
+   {
+    "value": "62 of 72",
+    "what": "good-noise sentences found (Haiku 72, Sonnet 67)",
+    "test": "the same 603 sentences",
+    "date": "30 October 2026"
+   },
+   {
+    "value": "176 of 182",
+    "what": "sentences right on the sets keyed under the present marks",
+    "test": "sets I keyed",
+    "date": "3 November 2026"
+   }
+  ],
+  "notes": "Hosted models matched or beat it on the good noise. Its whole lead over them is one boundary, abstract nonsense, which they called the good noise. The version last served trained on another model's reading, on my word; I had not keyed those rows. Two soups of the same arm differ by 13 to 16 lines on the large sets, so a smaller gap decides nothing.",
+  "built": true,
+  "public": "https://github.com/syntax-context/aadha/releases/tag/v0.8.1",
+  "by": "Prayas Abhinav",
+  "data": "47,623 rows: real sentences from an open corpus, the same sentences with their content words swapped by code, and noise; the good-noise rows given three times in training."
+ },
+ {
+  "slug": "hoja-scorer",
+  "name": "Hoja's gaali scorer",
+  "status": "in design",
+  "job": "scores each two seconds of sound: no gaali, aimed at nobody, aimed at the toy, aimed past it; code decides whether the toy darkens",
+  "elements": {
+   "does": "sorts",
+   "reads": "a second of sound",
+   "answers with": "a kind",
+   "starts from": "a frozen audio encoder",
+   "learns from": "your own keys",
+   "runs on": "a Raspberry Pi 5",
+   "data comes from": "recordings made for it"
+  },
+  "results": [
+   {
+    "value": "65 ms",
+    "what": "per window on one thread for the encoder cut to two seconds (31–41 ms on four)",
+    "test": "a Mac mini, not the Pi",
+    "date": "7 November 2026"
+   },
+   {
+    "value": "2,070 ms",
+    "what": "per window for the uncut encoder at int8 on a Pi 5, measured by someone else",
+    "test": "a third party's bench",
+    "date": "April 2026"
+   }
+  ],
+  "notes": "No accuracy yet: no scorer is trained. The fan inside is a sound the microphone hears, so the model has to be fitted with it running.",
+  "built": false,
+  "by": "Prayas Abhinav"
+ },
+ {
+  "slug": "paarakhi",
+  "name": "Hoja Paarakhi's word spotter",
+  "status": "proposed 11 November 2026",
+  "job": "hears each second of sound and says which of the owner's recorded words occurred, or none",
+  "elements": {
+   "does": "spots",
+   "reads": "a second of sound",
+   "answers with": "an item",
+   "starts from": "a keyword spotter",
+   "learns from": "your own keys",
+   "runs on": "a Raspberry Pi 5",
+   "tested on": "a published figure"
+  },
+  "results": [
+   {
+    "value": "up to 80%",
+    "what": "right at 5% false alarms, a published figure, not mine",
+    "test": "isolated English commands (Rusci and Tuytelaars 2023)",
+    "date": "2023"
+   }
+  ],
+  "notes": "Words inside running speech, and Hindi or Hinglish, are not measured.",
+  "built": false,
+  "by": "Prayas Abhinav"
+ },
+ {
+  "slug": "kahen",
+  "name": "kahen, the gap mark",
+  "status": "in design; v0.1 trained 3 November 2026",
+  "job": "marks whether the gap in one line is the point",
+  "elements": {
+   "does": "sorts",
+   "reads": "a sentence",
+   "answers with": "yes or no",
+   "starts from": "an encoder with a new head",
+   "learns from": "another model's labels",
+   "tested on": "a held-out set from the same source",
+   "data comes from": "texts a model wrote",
+   "how many": "a few thousand"
+  },
+  "results": [
+   {
+    "value": "108 of 179",
+    "what": "right, where always answering 'the point' gets 107",
+    "test": "held-out lines labelled by a working rule",
+    "date": "3 November 2026"
+   }
+  ],
+  "notes": "It learnt nothing a constant answer does not give. Its labels came from a model's working rule; I had not keyed them.",
+  "built": true,
+  "by": "Prayas Abhinav",
+  "listed": false,
+  "data": "1,236 gap rows and 1,380 span rows, a model's imagination of two people."
+ },
+ {
+  "slug": "beam-thread",
+  "name": "Beam's thread model",
+  "status": "in the game since 9 November 2026",
+  "job": "scores situations in a maze game and the highest is picked: where a player comes out, which thread to cut, which to keep",
+  "elements": {
+   "does": "scores",
+   "reads": "numbers",
+   "answers with": "a number",
+   "starts from": "a few whole numbers",
+   "learns from": "another model's labels",
+   "runs on": "a phone's browser",
+   "data comes from": "runs simulated by code",
+   "tested on": "simulated runs"
+  },
+  "results": [
+   {
+    "value": "88% to 100%",
+    "what": "the same pick as a few plain lines of code",
+    "test": "300 simulated games",
+    "date": "9 November 2026"
+   }
+  ],
+  "notes": "As it stands there is no small model to show: plain code picks the same thing almost every time.",
+  "built": true,
+  "queued": true,
+  "by": "Prayas Abhinav"
+ },
+ {
+  "slug": "beam-maze",
+  "name": "Beam's maze maker",
+  "status": "scrapped 8 November 2026",
+  "job": "at each step of carving a maze, picks one of the legal directions",
+  "elements": {
+   "does": "scores",
+   "reads": "numbers",
+   "answers with": "a number",
+   "starts from": "a few whole numbers",
+   "runs on": "a phone's browser",
+   "data comes from": "runs simulated by code",
+   "tested on": "simulated runs"
+  },
+  "results": [
+   {
+    "value": "41 to 32",
+    "what": "key presses from start to gate at level 3, from no help to full help: its whole reach",
+    "test": "300 mazes per setting, weights at full strength, before any training",
+    "date": "8 November 2026"
+   }
+  ],
+  "notes": "I scrapped it before training because its choices could hardly move what it was meant to change. I should have measured that reach before building it.",
+  "built": false,
+  "by": "Prayas Abhinav"
+ },
+ {
+  "slug": "chooser",
+  "name": "aankh-micholi, the poem chooser",
+  "status": "version 0.1.2, trained on my 52 poems on 19 November 2026; not public",
+  "job": "picks one word code from a set of 1000 for each slot of a six-three-six poem, never reading a word",
+  "elements": {
+   "does": "chooses",
+   "reads": "codes",
+   "answers with": "codes",
+   "starts from": "nothing",
+   "learns from": "your own keys",
+   "runs on": "a graphics card",
+   "data comes from": "your own writing",
+   "tested on": "a held-out set from the same source",
+   "how many": "a few dozen"
+  },
+  "results": [
+   {
+    "value": "337.4",
+    "what": "average rank of my own choice among the 1,013 codes of its set (1,000 words and 13 marks), where counting my earlier choices gives 362.2 and plain code for a poem's form 344.3; lower is better, and chance is about 507",
+    "test": "each of my 52 poems held out in turn",
+    "date": "19 November 2026"
+   },
+   {
+    "value": "52 of 52",
+    "what": "poems on which it ranks my choices nearer the top than the plain code does",
+    "test": "the same 52 poems, each held out in turn",
+    "date": "19 November 2026"
+   }
+  ],
+  "notes": "Its whole lead over counting and code comes from the form of my poems: the marks and the repeats. When my choice is a new word, and not a mark or a repeat, it does no better than chance, and neither do counting or the code. Its words, cipher and my poems stay private.",
+  "built": true,
+  "by": "Prayas Abhinav",
+  "data": "52 poems I keyed myself, every poem counting the same."
+ },
+ {
+  "slug": "decay",
+  "name": "Decay of Meaning word-sign model",
+  "status": "in progress",
+  "job": "gives each dictionary word a sign, plus or minus, in my sense, and code leaves out a word it is unsure of",
+  "elements": {
+   "does": "sorts",
+   "reads": "a sentence",
+   "answers with": "yes or no",
+   "learns from": "your own keys"
+  },
+  "results": [],
+  "notes": "Keying in progress; no model built yet.",
+  "built": false,
+  "queued": true,
+  "by": "Prayas Abhinav"
+ },
+ {
+  "slug": "boardgame-clash",
+  "name": "khatka",
+  "status": "in use since 6 November 2026, on the teacher's page of boardgameBuilder",
+  "job": "gives the probability that two blocks of a board game design cannot both be true of one game; the student can still place them, and a table of properties in code decides which pairs a teacher is shown and why",
+  "elements": {
+   "does": "scores",
+   "reads": "numbers",
+   "answers with": "a number",
+   "starts from": "nothing",
+   "learns from": "another model's labels",
+   "runs on": "a small server",
+   "data comes from": "pairs from a list written in advance",
+   "how many": "a few hundred",
+   "tested on": "a held-out set from the same source"
+  },
+  "results": [
+   {
+    "value": "0.80",
+    "what": "correlation between its probability and the share of readers who said the two blocks clash",
+    "test": "720 pairs, each read by three Opus readers, scored on pairs held out of training",
+    "date": "6 November 2026"
+   },
+   {
+    "value": "0.83",
+    "what": "correlation between its probability and the share of readers who said the two blocks clash, after it learnt from 210 labels on the pairs it was unsure of (0.81 before; Brier 0.0111 to 0.0098)",
+    "test": "the same 720 voted pairs, scored on pairs held out of training",
+    "date": "13 November 2026"
+   },
+   {
+    "value": "0.237 to 0.196",
+    "what": "Brier score on 167 pairs it was unsure of and nobody had voted on, before and after it learnt from their labels (17% better)",
+    "test": "labels from books and research papers (9) and one reader's logical inference (201), each pair held out of its own training",
+    "date": "13 November 2026"
+   },
+   {
+    "value": "194 of 5,688",
+    "what": "core-mechanic pairs the property table flags for a teacher",
+    "test": "every core-mechanic pair in the palette",
+    "date": "6 November 2026"
+   },
+   {
+    "value": "88 of 88",
+    "what": "pairs that published studies show in real games, and no known game in the tool does, that it does not flag; it gives each 4% or less",
+    "test": "115 games whose rules 51 open-access papers describe, each block checked against its paper; added to its training, they left its held-out Brier score at 0.0111 to 0.0113",
+    "date": "13 November 2026"
+   }
+  ],
+  "notes": "A logistic regression over the blocks' properties, with no language model in it. Its labels are the readers' shares and the labels on its uncertain pairs, and a key of mine on a pair outranks them. Before it, a model on the blocks' names and descriptions ranked clashing pairs only a little better than chance.",
+  "built": true,
+  "public": "https://github.com/prayasabhinav/khatka",
+  "by": "Prayas Abhinav",
+  "data": "720 pairs of blocks, each read by three readers, and 210 labels on the pairs it was unsure of: 9 from a book or paper whose words code found, 201 by one reader's inference, weighted by that reader's 78% agreement with the three; some held out for the test."
+ }
+]

@@ -1,0 +1,109 @@
+"""The drawing for each block, shown by its ? button (Prayas, 1 December 2026: "every block / element on this and taali should
+have a ? button which opens a svg explanation like board game builder"). One small chalk drawing per element, 120 by 80, on the
+slate: chalk lines, dust for what is there but not chosen, the yellow chalk for the answer or the part the element is about.
+build.py refuses a block without one, so a new block cannot reach the page undrawn. The words beside each drawing are the
+syntax's own description, never written here."""
+
+C, D, Y = "#efeee6", "#8e9a94", "#e6cf4e"   # chalk, dust, yellow chalk: app.css's --chalk, --dust, --yellow
+
+
+# Chalk, not ink: a little noise bends every edge and eats into the stroke, as chalk drags on a slate.
+CHALK = ('<filter id="chalk" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7"/>'
+         '<feDisplacementMap in="SourceGraphic" scale="1.3"/><feComposite operator="in" in2="SourceGraphic"/></filter>'
+         '<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="2.4" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.9" result="bits"/>'
+         '<feComposite operator="in" in="SourceGraphic" in2="bits"/></filter>')
+
+
+def svg(inner):
+    return ('<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">'
+            f'<defs>{CHALK}</defs><g filter="url(#chalk)"><g filter="url(#grain)">{inner}</g></g></svg>')
+
+
+def line(x1, y1, x2, y2, c=C, w=2):
+    return f'<path d="M{x1} {y1}L{x2} {y2}" stroke="{c}" stroke-width="{w}"/>'
+
+
+def arrow(x1, y, x2, c=C):
+    return line(x1, y, x2, y, c) + f'<path d="M{x2 - 5} {y - 4}L{x2} {y}L{x2 - 5} {y + 4}" stroke="{c}" stroke-width="2"/>'
+
+
+def box(x, y, w, h, c=C, r=3, dash=False, fill="none"):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" stroke="{c}" stroke-width="2" fill="{fill}"' + (' stroke-dasharray="3 3"' if dash else "") + "/>"
+
+
+def text_lines(x, y, widths, c=C, gap=7):
+    return "".join(line(x, y + i * gap, x + w, y + i * gap, c) for i, w in enumerate(widths))
+
+
+def dot(x, y, r=1.6, c=C):
+    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c}"/>'
+
+
+def dots(x, y, cols, rows, step, c=C, r=1.1):
+    return "".join(dot(x + i * step, y + j * step, r, c) for j in range(rows) for i in range(cols))
+
+
+def none_mark(x, y):   # the answer every model may give: none, read by code as don't know
+    return f'<circle class="none" cx="{x}" cy="{y}" r="6" stroke="{D}" stroke-width="2" stroke-dasharray="3 3"/>'
+
+
+def char(x, y, s, c=C, size=13):
+    return f'<text x="{x}" y="{y}" font-family="Kalam, cursive" font-size="{size}" font-weight="700" fill="{c}" text-anchor="middle">{s}</text>'
+
+
+def model(x):   # the model: a small box between what it reads and its answer
+    return box(x, 28, 22, 24, C, 4) + dots(x + 6, 35, 3, 3, 5, D, 1)
+
+DRAWINGS = {
+    ("does", "sorts"):
+        text_lines(6, 34, [30, 22, 26]) + model(48) + arrow(72, 40, 82, C) +
+        box(86, 18, 12, 12) + box(86, 34, 12, 12, Y) + box(86, 50, 12, 12) + dot(92, 40, 2.2, Y) + none_mark(110, 56),
+    ("does", "matches"):
+        text_lines(6, 34, [30, 22, 26]) + model(48) + arrow(72, 40, 82, C) +
+        "".join(dot(88, 20 + i * 12, 1.8, Y if i == 2 else C) + line(93, 20 + i * 12, 112, 20 + i * 12, Y if i == 2 else C) for i in range(4)),
+    ("reads", "a sentence"):
+        text_lines(14, 16, [92, 80, 88, 70, 86, 60], D) + box(10, 26, 100, 10, Y, 3) + line(14, 31, 102, 31, C),
+    ("reads", "two sentences"):
+        text_lines(14, 16, [92, 80, 88, 70, 86, 60], D) + box(10, 26, 100, 17, Y, 3) + line(14, 31, 102, 31, C) + line(14, 38, 90, 38, C),
+    ("reads", "a passage"):
+        box(10, 10, 74, 60, Y, 4) + text_lines(16, 20, [60, 54, 62, 48, 58, 40, 52], C) + char(102, 48, "?", Y, 26),
+    ("answers with", "a kind"):
+        model(18) + arrow(42, 40, 56, C) +
+        '<circle cx="70" cy="28" r="7" stroke="#efeee6" stroke-width="2"/>' +
+        f'<path d="M83 34L91 20L99 34Z" stroke="{Y}" stroke-width="2" fill="{Y}" fill-opacity=".25"/>' +
+        box(64, 46, 13, 13) + none_mark(95, 53),
+    ("answers with", "yes or no"):
+        model(18) + arrow(42, 40, 56, C) +
+        f'<path d="M62 30L68 36L80 22" stroke="{Y}" stroke-width="3"/>' + f'<path d="M88 22L100 36M100 22L88 36" stroke="{C}" stroke-width="2"/>' + none_mark(81, 56),
+    ("answers with", "an item"):
+        model(18) + arrow(42, 40, 56, C) +
+        "".join(box(62, 14 + i * 13, 8, 8, Y if i == 1 else C, 2) + line(76, 18 + i * 13, 108, 18 + i * 13, Y if i == 1 else C) for i in range(4)) +
+        f'<path d="M63.5 32L66 34.5L70 29.5" stroke="{Y}" stroke-width="2"/>',
+    ("starts from", "nothing"):
+        box(8, 22, 34, 36, D, 4, dash=True) + arrow(46, 40, 60, D) + f'<path d="M48 34L56 46M56 34L48 46" stroke="{C}" stroke-width="2"/>' +
+        box(66, 14, 46, 52, C, 6) + dots(74, 22, 6, 7, 6, D, 1),   # no trained model under it: every weight starts empty
+    ("learns from", "your own keys"):
+        box(10, 10, 100, 28, C, 4) + line(18, 24, 92, 24) +
+        box(16, 48, 22, 22, Y, 4, fill="rgba(230,207,78,.18)") + char(27, 64, "1", Y) +
+        box(44, 48, 22, 22) + char(55, 64, "2") + box(72, 48, 22, 22) + char(83, 64, "0") + char(106, 64, "S", D, 11),
+    ("runs on", "a phone's browser"):
+        box(38, 6, 32, 68, C, 6) + line(50, 66, 58, 66) + box(45, 26, 18, 20, Y, 3) + dots(50, 32, 3, 3, 4, D, .9) +
+        arrow(76, 36, 98, D) + f'<path d="M100 28L112 44M112 28L100 44" stroke="{C}" stroke-width="2"/>',   # nothing sent out
+    ("runs on", "a small server"):
+        box(14, 16, 48, 14, C) + box(14, 34, 48, 14, Y) + box(14, 52, 48, 14, C) +
+        dot(22, 23, 1.8, Y) + dot(22, 41, 1.8, Y) + dot(22, 59, 1.8, Y) + line(30, 41, 54, 41, D) +
+        box(76, 30, 30, 20, D, 2) + line(80, 50, 80, 56, D) + line(86, 50, 86, 56, D) + line(92, 50, 92, 56, D) +
+        f'<path d="M72 26L110 54" stroke="{C}" stroke-width="2"/>',   # no graphics card
+    ("data comes from", "texts people wrote"):
+        "".join(box(10 + i * 34, 22 + (i % 2) * 6, 30, 42, Y if i == 1 else C, 3) + text_lines(15 + i * 34, 30 + (i % 2) * 6, [20, 16, 18, 12], D, 6) +
+                f'<circle cx="{25 + i * 34}" cy="{10 + (i % 2) * 6}" r="4" stroke="{C}" stroke-width="2"/>' for i in range(3)),
+    ("data comes from", "your own writing"):
+        box(18, 8, 62, 66, C, 4) + text_lines(26, 20, [46, 40, 44, 36, 42], D) + line(26, 55, 58, 55, Y) +
+        f'<path d="M64 55L96 23L104 31L72 63L62 65Z" stroke="{Y}" stroke-width="2"/>' + line(92, 27, 100, 35, Y),
+    ("how many", "a few dozen"):
+        dots(18, 28, 12, 3, 7.5, C, 1.8),
+    ("how many", "a few hundred"):
+        dots(10, 10, 26, 8, 3.9, C, 1) + dots(10, 41.2, 26, 8, 3.9, C, 1),
+    ("how many", "a few thousand"):
+        "".join(box(12 + k * 6, 30 - k * 5, 60, 38, C if k < 4 else Y, 2, fill="#243230") for k in range(5)) + dots(39, 15, 14, 9, 3.3, C, .7),
+}

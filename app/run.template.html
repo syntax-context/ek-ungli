@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run a model · ek-ungli</title>
+<meta name="description" content="Open an NSMnum someone made in ek-ungli and run it on your own texts, one at a time or many at once, in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Run a model · ek-ungli">
+<meta property="og:description" content="Open an NSMnum someone made in ek-ungli and run it on your own texts, in your browser.">
+<meta property="og:url" content="https://ek-ungli.syntax.prayasabhinav.net/run.html">
+<meta property="og:image" content="https://ek-ungli.syntax.prayasabhinav.net/og.png?v={{VERSION}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ek-ungli: one chalk stroke with a yellow tip on a slate, beside its name">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/app.css?v={{VERSION}}">
+<style>
+/* Run a model: the same slate and chalk as ek-ungli, one column, made for a friend who was sent a model and nothing else */
+.run { max-width: 860px; margin: 0 auto; padding: 26px 18px 60px; }
+.run h1 { font-size: clamp(32px, 6vw, 46px); }
+.run .lede { font-size: 17px; max-width: 62ch; color: var(--muted); margin: 8px 0 18px; }
+.drop { display: grid; place-items: center; text-align: center; gap: 8px; padding: 30px 18px; border: 2px dashed var(--line); border-radius: 12px; background: var(--paper-2); cursor: pointer; }
+.drop.over { border-color: var(--slate); background: #e2e1d8; }
+.drop b { font: 700 22px/1.2 var(--hand); }
+.drop small { color: var(--muted); font-size: 13.5px; max-width: 52ch; }
+.card { margin: 18px 0; }
+.card h2 { font-size: 30px; margin: 0 0 4px; color: var(--chalk); }
+.card .about { color: var(--chalk-dim); margin: 0 0 12px; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.facts li { border: 1px solid var(--dust); border-radius: 999px; padding: 2px 11px; font-size: 13.5px; color: var(--chalk-dim); }
+.facts li b { color: var(--yellow); font-weight: 500; }
+.figs { font-size: 14px; color: var(--chalk-dim); margin: 0; }
+.figs b { color: var(--chalk); }
+.tabs { display: flex; gap: 6px; margin: 22px 0 10px; }
+.tabs button { border: 1px solid var(--line); background: #fbfaf6; border-radius: 999px; padding: 5px 16px; cursor: pointer; font-size: 14.5px; }
+.tabs button[aria-selected="true"] { background: var(--slate); color: var(--chalk); border-color: var(--slate); }
+.pane textarea { width: 100%; min-height: 96px; border: 1px solid var(--dust); border-radius: var(--r); padding: 10px 12px; background: var(--slate-2); color: var(--chalk); margin-bottom: 8px; font: inherit; }
+.pane textarea::placeholder { color: var(--dust); }
+.pane.many textarea { min-height: 200px; font-size: 14.5px; }
+.go { border: 0; border-radius: 999px; padding: 7px 20px; background: var(--chalk); color: var(--slate); cursor: pointer; font: 600 15px var(--text); }
+.go.alt { background: none; color: var(--chalk); border: 1px solid var(--dust); }
+.one-out { font: 400 30px/1.25 var(--hand); color: var(--yellow); min-height: 1.3em; margin: 12px 0 0; }
+.note { font-size: 13.5px; color: var(--chalk-dim); margin: 8px 0; }
+.summary { font: 400 19px/1.35 var(--hand); color: var(--yellow); margin: 12px 0 6px; }
+.results { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 8px; }
+.results td { padding: 6px 8px; border-top: 1px solid var(--slate-3); vertical-align: top; }
+.results td:first-child { color: var(--dust); width: 2.5em; }
+.results td.ans { font: 400 18px/1.2 var(--hand); color: var(--chalk); white-space: nowrap; }
+.results tr.off td.ans { color: #f0a58a; }
+.results td.want { color: var(--chalk-dim); font-size: 13px; white-space: nowrap; }
+.wrap { overflow-x: auto; }
+.back { font-size: 14px; color: var(--muted); }
+.clearrow { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin: 22px 0 6px; font-size: 13.5px; color: var(--muted); }
+.clearbtn { border: 1px solid var(--line); background: #fbfaf6; border-radius: 999px; padding: 5px 16px; cursor: pointer; font: 600 14px var(--text); }
+.clearbtn:hover { border-color: var(--ink); }
+.note.ok { color: var(--ink); }
+</style>
+</head>
+<body data-version="{{VERSION}}">
+<header>
+  <a class="brand" href="/">{{MARK}}<b>ek-ungli</b><i>run a model</i></a>
+  <nav><a class="navlink" href="/">Make a model</a><a class="navlink" href="/#help">Help</a></nav>
+</header>
+<main class="run">
+  <h1>Run a model</h1>
+  <p class="lede">Someone made an NSMnum in ek-ungli and sent it to you. Open it here and run it on your own texts, one at a time or many at once. It runs in this browser; nothing you open or write is sent anywhere.</p>
+  <label class="drop" id="drop" tabindex="0">
+    <b>Open a model</b>
+    <small>Drop the file here, or choose it: a model file (<code>.nsmnum.json</code>), the page or the code ek-ungli downloads (<code>.html</code>, <code>.js</code>), or an ek-ungli Save file that holds a trained model.</small>
+    <input type="file" id="file" accept=".json,.html,.htm,.js,application/json,text/html,text/javascript" hidden>
+  </label>
+  <p class="note" id="err" role="alert" hidden></p>
+  <section class="slate card" id="card" hidden aria-live="polite"></section>
+  <div id="work" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabOne" aria-selected="true">One at a time</button>
+      <button type="button" role="tab" id="tabMany" aria-selected="false">Many at once</button>
+    </div>
+    <section class="slate pane" id="one">
+      <textarea id="a"></textarea>
+      <textarea id="b" placeholder="Second sentence" aria-label="Second sentence" hidden></textarea>
+      <button type="button" class="go" id="answer">Answer</button>
+      <p class="one-out" id="oneOut"></p>
+    </section>
+    <section class="slate pane many" id="many" hidden>
+      <textarea id="lines" aria-label="Items, one a line"></textarea>
+      <p class="note" id="manyNote"></p>
+      <button type="button" class="go" id="runAll">Answer them all</button> <button type="button" class="go alt" id="csv" hidden>Download the answers (.csv)</button>
+      <p class="summary" id="summary"></p>
+      <div class="wrap"><table class="results" id="results"></table></div>
+    </section>
+  </div>
+  <p class="clearrow" id="clearRow"><button type="button" class="clearbtn" id="clear">Clear</button> <span>Forgets the model open here, everything written into it, the answers, and the model in the address bar. Nothing is kept in this browser.</span></p>
+  <p class="note ok" id="cleared" role="status" hidden>Cleared. Nothing of that model is left in this page or this browser.</p>
+  <p class="back">Made with <a href="/">ek-ungli</a>, where a model like this is laid out, keyed and trained. Version {{VERSION}}.</p>
+</main>
+<script type="module" src="/run.js?v={{VERSION}}"></script>
+</body>
+</html>

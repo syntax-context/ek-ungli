@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ek-ungli · one NSMnum, keyed and trained in the page</title>
+<meta name="description" content="Lay out one NSMnum (Narrow Small Model [numerating]), key your own texts on a blind sheet, train it in the page from nothing, and download it once it agrees with keys it was not trained on.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ek-ungli: one NSMnum, keyed and trained in the page">
+<meta property="og:description" content="Lay out one NSMnum, key your own texts on a blind sheet, train it in the page from nothing, and download it once it agrees with keys it was not trained on.">
+<meta property="og:url" content="https://ek-ungli.syntax.prayasabhinav.net/">
+<meta property="og:image" content="https://ek-ungli.syntax.prayasabhinav.net/og.png?v={{VERSION}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ek-ungli: one chalk stroke with a yellow tip on a slate, beside its name">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://ek-ungli.syntax.prayasabhinav.net/og.png?v={{VERSION}}">
+<link rel="canonical" href="https://ek-ungli.syntax.prayasabhinav.net/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css?v={{VERSION}}">
+</head>
+<body data-version="{{VERSION}}">
+<header>
+  <a class="brand" href="./">{{MARK}}<b>ek-ungli</b><i>one NSMnum, keyed and trained here</i></a>
+  <a class="follows" href="https://syntax.prayasabhinav.net/nsmnum/">follows the NSMnum syntax</a>
+  <nav>
+    <button id="howBtn" type="button">How it works</button>
+    <button id="helpBtn" type="button">Help</button>
+    <a class="navlink" href="run.html">Run a model</a>
+    <button id="exemplarsBtn" type="button">Exemplars</button>
+    <button id="modelsBtn" type="button">My models</button>
+    <button id="newBtn" type="button" title="A blank model. The one open now stays in My models">Start afresh</button>
+    <button id="specBtn" type="button" title="The model as a Markdown file">Spec</button>
+    <button id="saveBtn" type="button" title="The model with its texts and keys, as a file ek-ungli can open again">Save file</button>
+    <button id="openBtn" type="button">Open file</button>
+    <input type="file" id="openFile" accept=".json,application/json" hidden>
+  </nav>
+</header>
+<div class="app">
+  <aside class="blocks">
+    <h2>Blocks <button class="tray-toggle" id="trayBtn" type="button" aria-expanded="true">Hide</button></h2>
+    <p>Drag a block onto its slot on the slate. Blocks are placed only by dragging; a click places nothing.</p>
+    <p>These are the blocks of the NSMnum syntax this page can train. <a href="https://ungli.syntax.prayasabhinav.net/">ungli</a> has the rest, and lays out tasks of many steps.</p>
+    <div id="parts"></div>
+  </aside>
+  <main>
+    <div class="head">
+      <input id="name" placeholder="Name the model" aria-label="Name of the model" autocomplete="off">
+      <textarea id="about" rows="2" placeholder="What it is for, in a sentence or two" aria-label="What the model is for"></textarea>
+      <p class="lede">One NSMnum (Narrow Small Model [numerating]): it answers with one of a few kinds, or with none, and code decides what follows. It starts from nothing and learns only from your keys, here in this page. Once it agrees with keys it was not trained on, clearly more than chance, you can download it.</p>
+    </div>
+    <section class="slate" aria-label="The model">
+      <h2>The model</h2>
+      <p class="sub">Fill five slots by dragging; “learns from” is fixed to your own keys, and the dotted two are optional.</p>
+      <div class="slots" id="slots"></div>
+    </section>
+    <section class="sheet" id="kindsSheet"></section>
+    <section class="sheet" id="textsSheet"></section>
+    <section class="slate keys" id="keys" aria-label="Keys"></section>
+    <section class="slate tester" id="tester" aria-label="Test it"></section>
+    <section class="sheet" id="exportSheet"></section>
+  </main>
+  <aside class="reading" id="reading" aria-live="polite"></aside>
+</div>
+<footer>Version {{VERSION}}. ek-ungli is a variant of <a href="https://ungli.syntax.prayasabhinav.net/">ungli</a> (<i>ungli rakhna</i>, to put a finger on the exact spot), for one model; it is built on <a href="https://syntax.prayasabhinav.net/nsmnum/">the NSMnum syntax</a> and reads my records of {{N}} NSMnum. A project of Prayas Abhinav, CC BY 4.0. Your texts, your keys and your model stay in this browser and in the files you save: nothing is sent anywhere, and nothing is counted.</footer>
+<div class="veil" id="veil" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden></div>
+<script type="application/json" id="parts-data">{{PARTS}}</script>
+<script type="application/json" id="models-data">{{MODELS}}</script>
+<script type="application/json" id="lessons-data">{{LESSONS}}</script>
+<script type="application/json" id="modeljs-data">{{MODELJS}}</script>
+<script type="application/json" id="help-data">{{HELP}}</script>
+<script type="module" src="app.js?v={{VERSION}}"></script>
+</body>
+</html>

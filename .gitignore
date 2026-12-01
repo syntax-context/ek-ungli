@@ -1,0 +1,16 @@
+# built, packed or private: never in the public tree
+app/site/
+*.tar
+__pycache__/
+.DS_Store
+help/build/
+# working notes, the commands for this machine, and the deploy to my own server
+NOTES.md
+run-locally.txt
+app/create-app.py
+app/make-tar.sh
+app/captain-definition
+*secrets*
+*.local.md
+# demo models: their texts and keys were written to show the tool, and stay out of a public tree
+demo/
