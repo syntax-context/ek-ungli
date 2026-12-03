@@ -34,12 +34,13 @@ export function hashed(text) {
 // hashed() unchanged. features(reads, input) is what every caller uses, with the model's own "reads".
 const NUMERIC = new Set(['numbers', 'a window of sensor readings']);
 // what to put in an ask box for a model that reads no text (none for text)
-export const askFor = (reads) => ({ 'an image': 'Choose an image', 'numbers': 'Numbers in order, such as 210, 205, 230', 'a window of sensor readings': 'Readings in order, oldest first, such as 80, 72, 61, 50', 'codes': 'A code, such as 998313' })[reads];
+export const askFor = (reads) => ({ 'an image': 'Choose an image', 'a second of sound': 'Choose a sound', 'numbers': 'Numbers in order, such as 210, 205, 230', 'a window of sensor readings': 'Readings in order, oldest first, such as 80, 72, 61, 50', 'codes': 'A code, such as 998313' })[reads];
 export const ENCODER = 'a frozen image encoder';   // the one start that is not nothing: an image model may start from it (encoder/encoder.js)
 export function features(reads, input, starts) {
   if (NUMERIC.has(reads)) return counted(numberFeatures(String(input)));
   if (reads === 'codes') return counted(codeFeatures(String(input)));
   if (reads === 'an image') return starts === ENCODER ? encoded(String(input)) : counted(imageFeatures(String(input)));
+  if (reads === 'a second of sound') return counted(soundFeatures(String(input)));
   return hashed(String(input));
 }
 function counted(feats) {   // as hashed() counts: a place by hash, a sign from the same hash, scaled to length one
@@ -124,6 +125,72 @@ function imageFeatures(text) {
     }
   }
   f.push('white ' + Math.round(white / (SIDE * SIDE) * 10), 'edges ' + Math.round(edges / (SIDE * SIDE) * 20));
+  return f;
+}
+
+// Sound (his words, 3 December 2026: "add a soundmodel and sound samples to data to be keyed if trainable in browser - like hoja parakhi"):
+// a recording or a sound file is cut where it is opened to its loudest second, in one channel at RATE samples a second and one byte a
+// sample, and that second, written as 'snd:' and its bytes in base64, is the item: it is what the model reads and what a person hears
+// when keying. Counted: how loud each of sixteen bands of pitch is in each eighth of the second and over the whole of it, which band is
+// loudest as the second goes by and whether that rises or falls, how much of the second has sound in it, and in how many bursts.
+// As everywhere here, it starts from nothing: no sound model is under it.
+export const RATE = 8000;
+const MU = 255, FRAME = 256, HOP = 128, BANDS_N = 16, PARTS_N = 8;
+export function soundText(samples, rate) {   // any mono samples between -1 and 1, at any rate, to the item
+  const n = Math.floor(samples.length * RATE / rate), at = new Float32Array(Math.max(n, RATE)), step = rate / RATE;
+  for (let i = 0; i < n; i++) { const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step)); let s = 0; for (let j = a; j < b && j < samples.length; j++) s += samples[j]; at[i] = s / (b - a); }
+  let best = 0, bestE = -1, e = 0;   // the loudest second
+  for (let i = 0; i < at.length; i++) { e += at[i] * at[i]; if (i >= RATE) e -= at[i - RATE] * at[i - RATE]; if (i >= RATE - 1 && e > bestE) { bestE = e; best = i - RATE + 1; } }
+  const cut = at.subarray(best, best + RATE), peak = cut.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
+  let bin = '';
+  for (const v of cut) { const x = v / peak, m = Math.sign(x) * Math.log1p(MU * Math.abs(x)) / Math.log1p(MU); bin += String.fromCharCode(Math.round((m + 1) * 127.5)); }
+  return 'snd:' + btoa(bin);
+}
+export function soundSamples(text) {   // the item back to samples between -1 and 1, RATE a second (to play it, and to count it)
+  if (!text.startsWith('snd:')) return new Float32Array(0);
+  const raw = atob(text.slice(4)), out = new Float32Array(raw.length);
+  for (let i = 0; i < raw.length; i++) { const m = raw.charCodeAt(i) / 127.5 - 1; out[i] = Math.sign(m) * (Math.pow(1 + MU, Math.abs(m)) - 1) / MU; }
+  return out;
+}
+export async function soundOf(file) {   // in a browser: a sound file or a recording to the item
+  const ctx = new (globalThis.AudioContext || globalThis.webkitAudioContext)();
+  try {
+    const buf = await ctx.decodeAudioData(await file.arrayBuffer()), mono = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    return soundText(mono, buf.sampleRate);
+  } finally { ctx.close(); }
+}
+function spectrum(re) {   // the power at each pitch of FRAME samples (a plain radix-2 FFT)
+  const n = re.length, im = new Float64Array(n);
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) [re[i], re[j]] = [re[j], re[i]]; }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len;
+    for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) {
+      const wr = Math.cos(ang * k), wi = Math.sin(ang * k), a = i + k, b = a + len / 2, xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
+      re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+    }
+  }
+  return Array.from({ length: n / 2 }, (_, i) => re[i] * re[i] + im[i] * im[i]);
+}
+function soundFeatures(text) {
+  const s = soundSamples(text); if (s.length < FRAME) return [];
+  const edge = (b) => Math.round(3 * Math.pow(128 / 3, b / BANDS_N));   // sixteen bands from about 100 Hz to 4,000 Hz, each wider than the one below
+  const frames = [];
+  for (let at = 0; at + FRAME <= s.length; at += HOP) {
+    const re = new Float64Array(FRAME); for (let i = 0; i < FRAME; i++) re[i] = s[at + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FRAME - 1)));
+    const p = spectrum(re); frames.push(Array.from({ length: BANDS_N }, (_, b) => { let e = 0; for (let i = edge(b); i < Math.max(edge(b) + 1, edge(b + 1)); i++) e += p[i]; return e; }));
+  }
+  const top = Math.max(...frames.flat()) || 1, level = (e) => { const db = 10 * Math.log10(e / top + 1e-12); return db > -10 ? 3 : db > -20 ? 2 : db > -35 ? 1 : 0; };
+  const f = [], whole = new Array(BANDS_N).fill(0), peaks = [];
+  for (let t = 0; t < PARTS_N; t++) {
+    const mine = frames.slice(Math.floor(t * frames.length / PARTS_N), Math.floor((t + 1) * frames.length / PARTS_N)), band = whole.map((_, b) => mine.reduce((a, fr) => a + fr[b], 0) / mine.length);
+    band.forEach((e, b) => { whole[b] += e / PARTS_N; if (level(e)) f.push(`t${t} b${b} l${level(e)}`); });
+    const hi = Math.max(...band); if (level(hi) >= 2) peaks.push(band.indexOf(hi));
+  }
+  whole.forEach((e, b) => f.push(`b${b} l${level(e)}`));
+  peaks.forEach((p, i) => { f.push('peak ' + p); if (i) { f.push(`peak ${peaks[i - 1]} ${p}`, 'move ' + (p > peaks[i - 1] ? 'up' : p < peaks[i - 1] ? 'down' : 'same')); } });
+  const loud = frames.map((fr) => level(Math.max(...fr)) >= 2);
+  f.push('sounding ' + Math.round(loud.filter(Boolean).length / loud.length * 6), 'bursts ' + Math.min(6, loud.filter((v, i) => v && !loud[i - 1]).length));
   return f;
 }
 

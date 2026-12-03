@@ -1,7 +1,7 @@
 // ek-ungli: one NSMnum laid out from blocks, keyed by the person on a blind sheet from their own texts, trained in this page
 // from nothing, and downloadable only once keys held out of training show a difference (the gate in keying.js, as in taali:
 // Prayas, 30 November 2026, "dysfunctional nsmnum projects should not be exportable"). Nothing is sent anywhere.
-import { features, DIMS, place, pictureOf, SIDE, ENCODER } from './model.js';
+import { features, DIMS, place, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE } from './model.js';
 import { GATE, FOLDS, latestKeys, keyCounts, decide, trainAndCheck, untrainedHead, hashOf } from './keying.js';
 import { pack } from './share.js';
 
@@ -37,16 +37,30 @@ const K = () => kinds().length;
 const named = () => kinds().every((k) => k.trim()) && new Set(kinds().map((k) => k.trim().toLowerCase())).size === K();
 const complete = () => ESSENTIAL.every((p) => doc.slots[p]);
 const UNITS = { 'two sentences': ['pair of sentences', 'pairs of sentences'], 'a passage': ['passage', 'passages'], 'numbers': ['row of numbers', 'rows of numbers'],
-  'a window of sensor readings': ['window of readings', 'windows of readings'], 'codes': ['code', 'codes'], 'an image': ['image', 'images'] };
+  'a window of sensor readings': ['window of readings', 'windows of readings'], 'codes': ['code', 'codes'], 'an image': ['image', 'images'], 'a second of sound': ['sound', 'sounds'] };
 const unit = () => (UNITS[doc.slots.reads] || ['sentence'])[0];
 const units = (n) => n + ' ' + (UNITS[doc.slots.reads] || ['sentence', 'sentences'])[n === 1 ? 0 : 1];
-const NOT_TEXT = ['numbers', 'a window of sensor readings', 'codes', 'an image'];   // read one to a line, never cut at full stops
+const NOT_TEXT = ['numbers', 'a window of sensor readings', 'codes', 'an image', 'a second of sound'];   // read one to a line, never cut at full stops
 const isImage = () => doc.slots.reads === 'an image';
+const isSound = () => doc.slots.reads === 'a second of sound';
+const isFile = (text) => /^(img|snd):/.test(text);   // an item that is not words: an image's small copy, or a second of sound
 const fromEncoder = () => doc.slots['starts from'] === ENCODER;
 const feat = (t, starts = doc.slots['starts from']) => features(doc.slots.reads, t, starts);   // what this model's blocks make of an item
 const fits = () => !fromEncoder() || isImage();   // the encoder reads only images
 // an item as a person sees it: the text, or for an image the small copy the model reads, shown large with its pixels square
+let speaker;
+function play(text) {   // a second of sound, heard as the model reads it
+  speaker ||= new (window.AudioContext || window.webkitAudioContext)(); speaker.resume();
+  const s = soundSamples(text), b = speaker.createBuffer(1, s.length, RATE), n = speaker.createBufferSource(); b.copyToChannel(s, 0); n.buffer = b; n.connect(speaker.destination); n.start();
+}
+function soundView(text, size) {   // a button that plays it, drawn with how loud it is as the second goes by
+  const b = button('', 'btn sound', () => play(text)), c = el('canvas'), g = c.getContext('2d'), s = soundSamples(text), W = Math.round(size * 1.6), H = Math.max(24, Math.round(size / 3));
+  c.width = W; c.height = H; g.fillStyle = '#e6cf4e';
+  for (let x = 0; x < W; x++) { let m = 0; for (let i = Math.floor(x * s.length / W); i < Math.floor((x + 1) * s.length / W); i++) m = Math.max(m, Math.abs(s[i])); g.fillRect(x, (H - m * H) / 2, 1, Math.max(1, m * H)); }
+  b.append(c, el('span', null, 'Play')); b.setAttribute('aria-label', 'Play this sound'); return b;
+}
 function itemView(text, size = 128) {
+  if (text.startsWith('snd:')) return soundView(text, size);
   if (!text.startsWith('img:')) { const [a, b] = text.split('\n'), t = el('span'); t.append(a); if (b) t.append(el('span', 'second', b)); return t; }
   const c = el('canvas', 'pic'), g = c.getContext('2d'), d = g.createImageData(SIDE, SIDE), raw = atob(text.slice(4).split('|')[0]);   // the small copy; an encoder's numbers follow '|'
   c.width = c.height = SIDE; c.style.width = c.style.height = size + 'px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'an image');
@@ -57,6 +71,24 @@ async function picturesOf(files) {   // each file to an item: the small copy, an
   let read = pictureOf;
   if (fromEncoder()) { toast('Loading the image encoder (about 40 MB, once) …'); read = (await import('/encoder/encoder.js')).encodedPicture; }
   const out = []; for (const f of files) { try { out.push(await read(f)); } catch (e) { toast(f.name + ' could not be read as an image.'); } } return out;
+}
+async function soundsOf(files) { const out = []; for (const f of files) { try { out.push(await soundOf(f)); } catch (e) { toast((f.name || 'That') + ' could not be read as a sound.'); } } return out; }
+const filesOf = (files) => (isSound() ? soundsOf(files) : picturesOf(files));
+// A second and a half from the microphone, of which the loudest second is kept. Nothing is recorded until the button is pressed.
+async function record() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), rec = new MediaRecorder(stream), parts = [];
+  rec.ondataavailable = (e) => parts.push(e.data);
+  const done = new Promise((r) => { rec.onstop = r; }); rec.start(); await new Promise((r) => setTimeout(r, 1600)); rec.stop(); await done;
+  stream.getTracks().forEach((t) => t.stop());
+  return soundOf(new Blob(parts, { type: rec.mimeType }));
+}
+function recordButton(got) {
+  const b = button('Record a second', 'btn go', async () => {
+    b.disabled = true; b.textContent = 'Listening…';
+    try { got(await record()); } catch (e) { toast('The microphone could not be used: ' + e.message); }
+    b.disabled = false; b.textContent = 'Record another';
+  });
+  return b;
 }
 const base = () => ({ starts: doc.slots['starts from'] || 'nothing', reads: doc.slots.reads || '', kinds: K(), dims: DIMS });   // what the head's numbers depend on
 const keysNow = () => latestKeys(doc.keys, K());
@@ -212,11 +244,17 @@ function textsSheet() {
   box.append(el('p', null, 'Bring the texts it will read: paste them, or open .txt files. They stay in this browser and in the files you save. ek-ungli cuts them by the “reads” block: into sentences, into pairs of sentences that follow each other, or into paragraphs.'));
   const n = items().length;
   box.append(el('p', 'count-paper', doc.texts.length ? doc.texts.length + (doc.texts.length === 1 ? ' text, cut into ' : ' texts, cut into ') + units(n) + '.' : 'No texts yet.'));
-  const row = el('div', 'row'); row.append(button('Add texts', 'btn go', showAddTexts));
+  const row = el('div', 'row'); row.append(button(isSound() ? 'Add sounds' : 'Add texts', 'btn go', showAddTexts));
   if (doc.texts.length) { let asked = false; const c = button('Clear texts', 'btn q', () => { if (!asked) { asked = true; c.textContent = 'Really clear? Your keys stay.'; return; } doc.texts = []; keep(); draw(); }); row.append(c); }
   box.append(row);
 }
 function showAddTexts() {
+  if (isSound()) return dialog((box) => {
+    box.append(el('h2', null, 'Add sounds'), el('p', null, 'Record a word or a sound, one at a time, or open sound files. The page keeps the loudest second of each, in this browser, in the form the model hears: one channel, ' + RATE.toLocaleString('en-GB') + ' samples a second. Nothing is uploaded. Record each word or sound many times, and in more than one voice if more than one person will use it.'));
+    const file = el('input'), last = el('div', 'item'); file.type = 'file'; file.accept = 'audio/*'; file.multiple = true; file.hidden = true;
+    file.onchange = async () => { addTexts(await soundsOf(file.files)); close(); };
+    const row = el('div', 'row'); row.append(recordButton((t) => { addTexts([t]); last.replaceChildren(itemView(t, 160)); }), button('Open sound files', 'btn', () => file.click()), file); box.append(row, last);
+  });
   if (isImage()) return dialog((box) => {
     box.append(el('h2', null, 'Add images'), el('p', null, 'Open one or more images: photographs, drawings or diagrams. Each is shrunk to ' + SIDE + ' by ' + SIDE + ' pixels here, in this browser, and only that small copy is read and kept. The original image is not uploaded or saved.'));
     const file = el('input'); file.type = 'file'; file.accept = 'image/*'; file.multiple = true; file.hidden = true;
@@ -318,6 +356,16 @@ function keysSheet() {
 function addKey(item, key) { const edited = keysNow().some((k) => k.id === item.id); doc.keys = [...keysNow(), { id: item.id, key, text: item.text }]; keysChanged(edited); }
 function changeKey(id, key) { doc.keys = [...keysNow(), { ...keysNow().find((k) => k.id === id), key }]; keysChanged(true); }
 function deleteKey(id) { doc.keys = keysNow().filter((k) => k.id !== id); keysChanged(true); }
+// A keyed text changed where it stands: the key stays, the text under it is the new one, and the same change is made in the texts it was
+// cut from, so the old wording does not come back to be keyed (his words, 3 December 2026: "make keyed texts editable in place, add new ones").
+function editKey(id, text) {
+  const old = keysNow().find((k) => k.id === id); text = text.trim();
+  if (!old || !text || text === old.text) return false;
+  const nid = 'i' + fnv(text);
+  doc.keys = keysNow().filter((k) => k.id !== nid || k.id === id).map((k) => (k.id === id ? { id: nid, key: old.key, text } : k));
+  doc.texts = doc.texts.map((t) => t.replace(old.text, () => text));
+  keysChanged(true); textsSheet(); return true;
+}
 // The sheet's order is shuffled by code, so items do not come in the order of the text and nothing steers the key.
 function refill() {
   const keyed = new Set(keysNow().map((k) => k.id)), pool = items().filter((i) => !keyed.has(i.id) && !skipped.has(i.id));
@@ -343,6 +391,7 @@ function showItem() {
   if (!item) { sheet.replaceChildren(el('p', 'verdict', 'Every item in your texts is keyed or skipped. Add texts to key more.')); return; }
   shown++;
   const t = el('div', 'item'); t.append(itemView(item.text, 192));
+  if (item.text.startsWith('snd:')) try { play(item.text); } catch (e) {}   // heard as it is shown; the button plays it again
   const presses = el('div', 'presses');
   const press = (label, key, hint) => { const p = button('', 'btn', () => { if (key === 's') skipped.add(item.id); else addKey(item, key); showItem(); }); p.dataset.press = hint.toLowerCase(); p.append(el('b', null, label), el('small', null, hint)); return p; };
   kinds().forEach((k, i) => presses.append(press(k, i + 1, String(i + 1))));
@@ -351,16 +400,27 @@ function showItem() {
 }
 function showKeys() {
   dialog((box) => {
-    box.append(el('h2', null, 'My keys'), el('p', null, 'Every key you have given, newest last. Change a key with its menu, or delete it. The model is trained again afterwards, and nothing can be downloaded until it passes again.'));
-    const list = el('div'); const fill = () => {
+    box.append(el('h2', null, 'My keys'), el('p', null, 'Every key you have given, newest last. Change a key with its menu, or delete it.' + (isImage() || isSound() ? '' : ' To change a ' + unit() + ', edit it in the list. To add one, write it in the top row and give it a key.') + ' The model is trained again afterwards, and nothing can be downloaded until it passes again.'));
+    const options = (s) => { kinds().forEach((name, j) => { const o = el('option', null, name || 'answer ' + (j + 1)); o.value = j + 1; s.append(o); }); const o = el('option', null, 'none'); o.value = 0; s.append(o); };
+    const field = (value, label) => { const t = el('textarea', 'keytext'); t.value = value; t.rows = Math.min(6, Math.max(value.split('\n').length, Math.ceil(value.length / 70)) || 1); t.setAttribute('aria-label', label); return t; };
+    const list = el('div');
+    if (!isImage() && !isSound()) {   // a new one, written here and keyed here
+      const r = el('div', 'keyrow new'), t = field('', 'A new ' + unit()), s = el('select'); s.setAttribute('aria-label', 'its key'); options(s);
+      t.placeholder = 'A new ' + unit() + (doc.slots.reads === 'two sentences' ? ': the first sentence, a new line, the second' : '');
+      r.append(t, s, button('Add', 'btn go', () => { const text = t.value.trim(); if (!text) return toast('Write the ' + unit() + ' first.'); if (keysNow().some((k) => k.text === text)) return toast('That one is keyed already.'); doc.keys = [...keysNow(), { id: 'i' + fnv(text), key: Number(s.value), text }]; keysChanged(true); t.value = ''; fill(); }));   // trained again at once, as after any change made here
+      box.append(r);
+    }
+    const fill = () => {
       list.replaceChildren();
       if (!keysNow().length) list.append(el('p', null, 'No keys yet.'));
       keysNow().forEach((k, i) => {
         const r = el('div', 'keyrow'), s = el('select'); s.setAttribute('aria-label', 'key ' + (i + 1));
-        kinds().forEach((name, j) => { const o = el('option', null, name || 'answer ' + (j + 1)); o.value = j + 1; s.append(o); });
-        const o = el('option', null, 'none'); o.value = 0; s.append(o); s.value = k.key; s.onchange = () => { changeKey(k.id, Number(s.value)); fill(); };
+        options(s); s.value = k.key; s.onchange = () => { changeKey(k.id, Number(s.value)); fill(); };
         let asked = false; const del = button('Delete', 'btn q', () => { if (!asked) { asked = true; del.textContent = 'Really delete?'; return; } deleteKey(k.id); fill(); });
-        r.append(k.text.startsWith('img:') ? itemView(k.text, 40) : el('span', null, k.text.replace('\n', ' / ').slice(0, 160)), s, del); list.append(r);
+        let shown;
+        if (isFile(k.text)) shown = itemView(k.text, 40);
+        else { shown = field(k.text, unit() + ' ' + (i + 1)); shown.onchange = () => { if (editKey(k.id, shown.value)) fill(); else shown.value = k.text; }; }
+        r.append(shown, s, del); list.append(r);
       });
     };
     fill(); box.append(list);
@@ -372,8 +432,9 @@ function showKeys() {
 function testerSheet() {
   const box = $('tester'); box.replaceChildren(el('h2', null, 'Test it'));
   const head = passes() ? doc.model.head : fresh() ? check.head : null;
-  if (!head) { box.append(el('p', 'sub', 'Once the model has been trained on your keys, write or paste a ' + unit() + ' here to see what it answers.')); return; }
-  box.append(el('p', 'sub', passes() ? 'Write or paste a ' + unit() + ' it has not seen, and see what it answers.' : 'Trained on your keys, but not passed yet: test it to see what the keys have taught so far. It cannot be downloaded until it passes.'));
+  const bring = isSound() ? 'record or choose a sound' : isImage() ? 'choose an image' : 'write or paste a ' + unit();
+  if (!head) { box.append(el('p', 'sub', 'Once the model has been trained on your keys, ' + bring + ' here to see what it answers.')); return; }
+  box.append(el('p', 'sub', passes() ? bring[0].toUpperCase() + bring.slice(1) + ' it has not ' + (isSound() ? 'heard' : 'seen') + ', and see what it answers.' : 'Trained on your keys, but not passed yet: test it to see what the keys have taught so far. It cannot be downloaded until it passes.'));
   const two = doc.slots.reads === 'two sentences', a = el('textarea'), b = el('textarea');
   a.placeholder = two ? 'First sentence' : 'A ' + unit() + ' to test'; a.setAttribute('aria-label', a.placeholder);
   b.placeholder = 'Second sentence'; b.setAttribute('aria-label', 'Second sentence');
@@ -385,11 +446,13 @@ function testerSheet() {
     const x = feat(text), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
     out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x)));
   };
-  if (isImage()) {   // an image to test: chosen from a file, shrunk here, answered here
-    const file = el('input'), shown = el('div', 'item'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
-    file.onchange = async () => { const [t] = await picturesOf([...file.files].slice(0, 1)); if (!t) return; shown.replaceChildren(itemView(t, 128)); const x = feat(t), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
-      out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x))); file.value = ''; };
-    const row = el('div', 'row'); row.append(button('Choose an image', 'btn go', () => file.click()), file); box.append(row, shown, out); return;
+  if (isImage() || isSound()) {   // an image or a sound to test: chosen from a file or recorded, made small here, answered here
+    const file = el('input'), shown = el('div', 'item'); file.type = 'file'; file.accept = isSound() ? 'audio/*' : 'image/*'; file.hidden = true;
+    const ask = (t) => { if (!t) return; shown.replaceChildren(itemView(t, 128)); const x = feat(t), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
+      out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x))); };
+    file.onchange = async () => { ask((await filesOf([...file.files].slice(0, 1)))[0]); file.value = ''; };
+    const row = el('div', 'row'); if (isSound()) row.append(recordButton(ask));
+    row.append(button(isSound() ? 'Choose a sound file' : 'Choose an image', 'btn' + (isSound() ? '' : ' go'), () => file.click()), file); box.append(row, shown, out); return;
   }
   box.append(a); if (two) box.append(b);
   const row = el('div', 'row'); row.append(button('Answer', 'btn go', run)); box.append(row, out);
@@ -424,6 +487,7 @@ function modelObject() {
       : isImage() && fromEncoder() ? 'Each image is placed whole on a white square of 224 by 224 pixels and read by a frozen image encoder, DINOv2-small (Meta, Apache-2.0), which gives 384 numbers; the head reads those, scaled to length one (encoder/encoder.js and features() in the code).'
       : isImage() ? 'Each image is shrunk to ' + SIDE + ' by ' + SIDE + ' colour pixels on white (imageText() in the code), and becomes ' + DIMS + ' counts of the brightness, colour and edge directions in each of sixteen parts, and of how much of it is white page and how much is edge, placed by a hash and scaled to length one (features() in the code).'
       : doc.slots.reads === 'codes' ? 'Each code becomes ' + DIMS + ' counts of the code and each of its beginnings, placed by a hash and scaled to length one (features() in the code).'
+      : isSound() ? 'Each sound is cut to its loudest second, in one channel at ' + RATE + ' samples a second (soundText() in the code), and becomes ' + DIMS + ' counts of how loud each of sixteen bands of pitch is in each eighth of the second and over the whole of it, which band is loudest as the second goes by, and how much of the second has sound in it, placed by a hash and scaled to length one (features() in the code).'
       : 'Each text becomes ' + DIMS + ' counts of its words, its pairs of neighbouring words and the three-letter pieces inside its words, placed by a hash and scaled to length one (hashed() in the code). Two sentences are given as one text with a line break between them.',
     head: doc.model.head, measured: doc.model.measured, trained_on: doc.model.trainedOn,
     keys: 'The keys stay with the person who keyed them; this file holds only what was learnt from them.',
@@ -483,7 +547,7 @@ p.small{color:#56605c;font-size:14px}
 ${m.about ? `<p>${esc(m.about)}</p>` : ''}
 <p class="small">It answers with one of: ${m.answers.map(esc).join(', ')}; or none, which means don’t know. On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. It runs on this device; nothing is sent anywhere.</p>
 <div class="slate">
-${isImage() ? '<input id="a" type="file" accept="image/*" aria-label="An image">' : `<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : 'Paste or write a ' + unit()}"></textarea>`}
+${isSound() ? '<input id="a" type="file" accept="audio/*" capture aria-label="A sound: record one, or choose a file">' : isImage() ? '<input id="a" type="file" accept="image/*" aria-label="An image">' : `<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : 'Paste or write a ' + unit()}"></textarea>`}
 ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sentence"></textarea>' : ''}
 <button id="go" type="button">Answer</button>
 <p id="out" aria-live="polite"></p>
@@ -493,7 +557,7 @@ ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sente
 <script type="module">
 ${moduleText().replace(/<\/script/gi, '<\\/script')}
 const b = document.getElementById('b');
-document.getElementById('go').onclick = async () => { const a = document.getElementById('a'), r = a.type === 'file' ? (a.files[0] ? answer(await (MODEL.blocks['starts from'] === 'a frozen image encoder' ? (await import('https://ek-ungli.syntax.prayasabhinav.net/encoder/encoder.js')).encodedPicture : pictureOf)(a.files[0])) : undefined) : answer(a.value, b ? b.value : undefined); if (r !== undefined) document.getElementById('out').textContent = r === null ? 'none: don’t know' : r; };
+document.getElementById('go').onclick = async () => { const a = document.getElementById('a'), r = a.type === 'file' ? (a.files[0] ? answer(await (MODEL.blocks['starts from'] === 'a frozen image encoder' ? (await import('https://ek-ungli.syntax.prayasabhinav.net/encoder/encoder.js')).encodedPicture : MODEL.blocks.reads === 'a second of sound' ? soundOf : pictureOf)(a.files[0])) : undefined) : answer(a.value, b ? b.value : undefined); if (r !== undefined) document.getElementById('out').textContent = r === null ? 'none: don’t know' : r; };
 </script>
 </body></html>
 `;
@@ -513,7 +577,7 @@ function showTry() {
     names.forEach((n, c) => { const r = el('tr'); r.append(el('td', null, n), el('td', null, String(tally('before')[c])), el('td', null, String(tally('after')[c]))); tb.append(r); });
     box.append(tb);
     const t2 = el('table', 'try'), h2 = el('tr'); [unit()[0].toUpperCase() + unit().slice(1), 'Untrained', 'Trained'].forEach((h) => h2.append(el('th', null, h))); t2.append(h2);
-    for (const r of rows.slice(0, 40)) { const tr = el('tr'), first = el('td'); first.append(r.text.startsWith('img:') ? itemView(r.text, 48) : r.text.replace('\n', ' / ')); tr.append(first, el('td', null, names[r.before]), el('td', r.before !== r.after ? 'diff' : null, names[r.after])); t2.append(tr); }
+    for (const r of rows.slice(0, 40)) { const tr = el('tr'), first = el('td'); first.append(isFile(r.text) ? itemView(r.text, 48) : r.text.replace('\n', ' / ')); tr.append(first, el('td', null, names[r.before]), el('td', r.before !== r.after ? 'diff' : null, names[r.after])); t2.append(tr); }
     box.append(t2);
     if (rows.length > 40) box.append(el('p', 'count-paper', 'The first 40 are shown.'));
   });
@@ -544,9 +608,10 @@ function reading() {
   const gives = ['reads', 'does', 'answers with'].filter((k) => doc.slots[k]).map((k) => block(k, doc.slots[k]).gives).filter(Boolean);
   if (gives.length) r.append(el('p', 'gives', gives.join(' ') + ' Code checks every answer and decides what follows; none counts as don’t know.'));
   const odd = (doc.slots.does === 'matches' && doc.slots['answers with'] && doc.slots['answers with'] !== 'an item') ? '“matches” answers with an item from a list written in advance; the slots say otherwise.'
-    : (doc.slots.does === 'sorts' && doc.slots['answers with'] === 'an item') ? '“sorts” answers with a kind, or yes or no; “an item” goes with “matches”.' : null;
+    : (doc.slots.does === 'sorts' && doc.slots['answers with'] === 'an item') ? '“sorts” answers with a kind, or yes or no; “an item” goes with “matches”.'
+    : (doc.slots.does === 'spots' && doc.slots.reads && !isSound()) ? '“spots” hears words or sounds recorded in advance; it goes with “a second of sound”.' : null;
   if (odd) r.append(el('p', 'warn', odd));
-  r.append(el('h3', null, 'What it starts from'), el('p', null, fromEncoder() ? 'A frozen image encoder, DINOv2-small (Meta, Apache-2.0), trained by Meta on images only. It turns each image into 384 numbers, and your model learns one weight for each number and each answer, from your keys. The encoder is not changed.' : 'Nothing: no trained model is under it. Each ' + unit() + ' becomes ' + DIMS.toLocaleString('en-GB') + ' counts of ' + (isImage() ? 'the brightness, colour and edges in each part of a small copy of the image' : doc.slots.reads === 'codes' ? 'the code and each of its beginnings' : NOT_TEXT.includes(doc.slots.reads) ? 'how big each number is, how each changes from the one before, and how the last compares with the rest' : 'its words, its pairs of neighbouring words and the three-letter pieces inside its words') + ', and the model learns one weight for each count and each answer, from your keys alone. It writes nothing; it only gives an answer from the list.'));
+  r.append(el('h3', null, 'What it starts from'), el('p', null, fromEncoder() ? 'A frozen image encoder, DINOv2-small (Meta, Apache-2.0), trained by Meta on images only. It turns each image into 384 numbers, and your model learns one weight for each number and each answer, from your keys. The encoder is not changed.' : 'Nothing: no trained model is under it. Each ' + unit() + ' becomes ' + DIMS.toLocaleString('en-GB') + ' counts of ' + (isSound() ? 'how loud each band of pitch is in each eighth of its loudest second, which band is loudest as the second goes by, and how much of it has sound' : isImage() ? 'the brightness, colour and edges in each part of a small copy of the image' : doc.slots.reads === 'codes' ? 'the code and each of its beginnings' : NOT_TEXT.includes(doc.slots.reads) ? 'how big each number is, how each changes from the one before, and how the last compares with the rest' : 'its words, its pairs of neighbouring words and the three-letter pieces inside its words') + ', and the model learns one weight for each count and each answer, from your keys alone. It writes nothing; it only gives an answer from the list.'));
   r.append(el('h3', null, 'How it is tested'), el('p', null, 'On your own keys, given blind: ' + FOLDS + ' rounds, each keeping a fifth of your keys out of training and asking the model about them. It is compared with always giving your commonest key, and with the same model untrained.'));
   if (doc.unplaced.length) { r.append(el('h3', null, 'Not on this page')); for (const [k, v, from] of doc.unplaced) r.append(el('p', 'sub', from + '’s record has “' + v + '” for ' + k + '. ek-ungli has no block for it; ungli lays it out.')); }
   const near = nearest();
@@ -588,8 +653,9 @@ function openRecord(m) {
   load(d); keep(); history.replaceState(null, '', '#' + m.slug);
 }
 const entry = (name, d, open) => { const e = el('div', 'entry'), t = el('div'); t.append(el('b', null, name), el('div', 'd', d)); e.append(t, button('Open', 'btn', () => { close(); open(); })); return e; };
+// A demo is only shown when opened; it goes into My models once the person changes it. Kept on opening, fifteen demos filled the browser's store.
 async function openDemo(d) {
-  try { const r = await fetch('demos/' + d.file); if (!r.ok) throw new Error(); load(await r.json()); keep(); history.replaceState(null, '', location.pathname); } catch (e) { toast('That demo model did not load.'); }
+  try { const r = await fetch('demos/' + d.file); if (!r.ok) throw new Error(); load(await r.json()); history.replaceState(null, '', location.pathname); } catch (e) { toast('That demo model did not load.'); }
 }
 function showExemplars() {
   dialog((box) => {

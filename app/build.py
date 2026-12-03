@@ -31,8 +31,8 @@ VERSION = (HERE / "VERSION").read_text().strip()
 # from nothing (Prayas: "we are not using a reader base") on keys given here, on text a person brings, and runs it in a browser
 # or anywhere JavaScript runs. Each answer it gives is a kind from a list, so the jobs are the two that answer from a list.
 BLOCKS = {
-    "does": ["sorts", "matches"],
-    "reads": ["a sentence", "two sentences", "a passage", "numbers", "a window of sensor readings", "codes", "an image"],   # the last four read no text (1 December 2026)
+    "does": ["sorts", "matches", "spots"],   # spots hears sounds (3 December 2026)
+    "reads": ["a sentence", "two sentences", "a passage", "numbers", "a window of sensor readings", "codes", "an image", "a second of sound"],   # the last five read no text
     "answers with": ["a kind", "yes or no", "an item"],
     "starts from": ["nothing", "a frozen image encoder"],   # the encoder for images only (his words, 1 December 2026: "visual base model...", then "Let the maker choose")
     "learns from": ["your own keys"],   # fixed, not a block: keying is compulsory, as in taali (Prayas, 30 November 2026)

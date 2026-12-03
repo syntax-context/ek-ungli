@@ -1,6 +1,6 @@
 # How to use ek-ungli
 
-ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model. It reads text (a sentence, two sentences or a passage) or something that is not text: a row of numbers, a window of sensor readings, codes, or an image such as a photograph or a diagram. It answers with one of a few answers you name, or with none, which code reads as *don't know*. It never writes text. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it passes the gate in step 5, which checks it against keys it was not trained on.
+ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model. It reads text (a sentence, two sentences or a passage) or something that is not text: a row of numbers, a window of sensor readings, codes, an image such as a photograph or a diagram, or a second of sound such as a spoken word. It answers with one of a few answers you name, or with none, which code reads as *don't know*. It never writes text. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it passes the gate in step 5, which checks it against keys it was not trained on.
 
 This guide goes through the page in the order you use it. It is the page's **Help** menu, and it can be downloaded as a designed PDF with pictures of every part: https://ek-ungli.syntax.prayasabhinav.net/ek-ungli-help.pdf
 
@@ -22,8 +22,8 @@ Six slots must be filled, and one of them is already filled for you: **learns fr
 
 | Slot | What it decides | Its blocks |
 |---|---|---|
-| does | the one thing the model does | sorts, matches |
-| reads | what goes into the model each time it answers | a sentence, two sentences, a passage, numbers, a window of sensor readings, codes, an image |
+| does | the one thing the model does | sorts, matches, spots |
+| reads | what goes into the model each time it answers | a sentence, two sentences, a passage, numbers, a window of sensor readings, codes, an image, a second of sound |
 | answers with | what comes out | a kind, yes or no, an item |
 | starts from | the trained model it begins from | nothing; for an image, also a frozen image encoder |
 | learns from | where its right answers come from | your own keys (fixed) |
@@ -53,6 +53,8 @@ ek-ungli keeps up to 3,000 items. **Clear texts** removes the texts and keeps yo
 
 Keep the items you will test the model on out of ek-ungli altogether. Anything added here can be keyed and trained on.
 
+A model that reads **a second of sound** takes one second of sound at a time instead of a text. Press **Add sounds**, then **Record a second** and say the word or make the sound; press again for the next one. You can also open sound files. Of each recording, ek-ungli keeps the loudest second, in one channel at 8,000 samples a second, and that second is all the model hears. Record each word many times. If more than one person will use the model, record more than one voice. A sound model starts from nothing, which means it is not built on any earlier trained model and learns only from your keys. It counts how loud each of sixteen bands of pitch is in each eighth of the second, which band is loudest as the second goes by, and how much of the second has sound in it. I have measured it only on sounds made by code and on three words said by computer voices, not yet on a person at a microphone.
+
 ## 4. Key items
 
 Press **Key items**. The blind sheet shows one item at a time, in an order code shuffled, with no earlier key and no model's answer beside it. Press the number of the answer it should get, **0** for none, or **S** to skip it for now. On a phone, tap the answer's button. Nothing is typed.
@@ -61,7 +63,7 @@ Press **Key items**. The blind sheet shows one item at a time, in an order code 
 
 The tally on the slate counts your keys in fives, the fifth stroke in yellow, and the strokes still needed for the gate are drawn faint. Under it, the count says how many keys each answer has.
 
-**My keys** lists every key you have given, newest last. Change a key with its menu, or delete it. A key given again to the same item replaces the first. After a change the model trains again, and nothing can be downloaded until it passes again.
+**My keys** lists every key you have given, newest last. Change a key with its menu, or delete it. To change the wording of a keyed text, edit it in the list. It keeps its key, and the change is copied into your texts. To add a new one, write it in the row at the top, choose its key and press **Add**. An image or a sound cannot be rewritten; a sound has a **Play** button there. A key given again to the same item replaces the first. After a change the model trains again, and nothing can be downloaded until it passes again.
 
 ## 5. Train, and the gate
 

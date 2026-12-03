@@ -61,6 +61,12 @@ DRAWINGS = {
     ("does", "matches"):
         text_lines(6, 34, [30, 22, 26]) + model(48) + arrow(72, 40, 82, C) +
         "".join(dot(88, 20 + i * 12, 1.8, Y if i == 2 else C) + line(93, 20 + i * 12, 112, 20 + i * 12, Y if i == 2 else C) for i in range(4)),
+    ("does", "spots"):   # a sound goes in; one of the sounds recorded in advance is the answer
+        f'<path d="M6 40L10 32L14 48L18 26L22 54L26 34L30 46L34 40" stroke="{C}" stroke-width="2"/>' + model(48) + arrow(72, 40, 82, C) +
+        "".join(f'<path d="M88 {20 + i * 12}L92 {17 + i * 12}L96 {23 + i * 12}L100 {17 + i * 12}L104 {23 + i * 12}L108 {20 + i * 12}" stroke="{Y if i == 1 else D}" stroke-width="{2 if i == 1 else 1.4}"/>' for i in range(4)),
+    ("reads", "a second of sound"):   # a line of sound, and the one loudest second of it that the model hears
+        line(8, 40, 112, 40, D, 1) + f'<path d="M8 40L16 38L22 43L28 36L34 46L40 28L45 54L50 20L55 60L60 24L65 56L70 30L75 48L80 36L86 43L94 39L104 41L112 40" stroke="{C}" stroke-width="2"/>' +
+        box(36, 12, 42, 56, Y, 3, dash=True),
     ("reads", "a sentence"):
         text_lines(14, 16, [92, 80, 88, 70, 86, 60], D) + box(10, 26, 100, 10, Y, 3) + line(14, 31, 102, 31, C),
     ("reads", "two sentences"):
