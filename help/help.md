@@ -8,7 +8,7 @@ This guide goes through the page in the order you use it. It is the page's **Hel
 
 The page has three parts. On the left are the **blocks**, grouped by the slot each one fits. In the middle is the **slate**, the model's slots in chalk, and below it the model's answers, your texts, your keys, **Test it** and **Download**. On the right is the **reading**: what the model starts from, how it is tested, and the NSMnum I have already built that come nearest to yours.
 
-The header holds **How it works** (five steps, shown on your first visit), **Help** (this guide), **Exemplars**, **My models**, **Start afresh**, **Spec**, **Save file** and **Open file**.
+The header holds **How it works** (five steps, shown on your first visit), **Help** (this guide), **Exemplars**, **Demo models**, **My models**, **Start afresh**, **Spec**, **Save file** and **Open file**.
 
 ![The page with a model laid out: blocks on the left, the slate in the middle, the reading on the right](img/screen-desktop.png){width=100%}
 
@@ -144,7 +144,9 @@ File names come from the model's name and a short code from its contents.
 
 ## 12. Exemplars and the reading
 
-**Exemplars** lists the NSMnum I have built. An exemplar that is built and public opens here, laid out with this page's blocks. Anything it needs that this page cannot train is marked on its slot. Its keys and texts stay with it: you key your own.
+**Exemplars** lists the NSMnum I have built and made public. A model opens here only if this page can train it, laid out with this page's blocks. For the others, the list names what each needs that this page cannot train. Their keys and texts stay with them: you key your own.
+
+**Demo models** lists models made to show the tool, at least one for each block that a demo made by code can show. A demo opens whole, with its texts or pictures and its keys, so you can look at the keys, train it and test it. Their texts and keys were made for this, some written and some made by code, so never train a real model on them.
 
 The **reading** on the right says what your model starts from and how it is tested. It names the NSMnum I have already built that come nearest to yours by the blocks you chose, with what each was measured to do, and lists any lessons from their records that bear on your choices.
 

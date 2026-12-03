@@ -17,6 +17,14 @@ if (UNGLI / SOURCES[0]).exists():
     DATA.mkdir(exist_ok=True)
     for f in SOURCES: shutil.copy(UNGLI / f, DATA / f)
 syntax, models, lessons = (json.loads((DATA / f).read_text()) for f in SOURCES)
+# Only the records of built and public NSMnum are on ek-ungli, and only their lessons; ungli lists the rest (his words, 3 December
+# 2026: "make sure none of the non-public, unopenable models are on ekungli"). data/ keeps the same cut, so a clone carries no more.
+models = [m for m in models if m.get("built") and m.get("public")]
+lessons = [l for l in lessons if l["from"] in {m["slug"] for m in models}]
+for f, o in (("models.json", models), ("lessons.json", lessons)): (DATA / f).write_text(json.dumps(o, ensure_ascii=False, indent=2) + "\n")
+# The demo models (demo/, out of git): each opens whole from Exemplars, fetched when asked for. A clone without demo/ builds with none.
+demos = sorted((SRC / "demo").glob("*-demo.json"))
+DEMOS = [{"file": f.name, **{k: json.loads(f.read_text())[k] for k in ("name", "about", "slots")}} for f in demos]
 VERSION = (HERE / "VERSION").read_text().strip()
 
 # The blocks this page can train, and only those (30 November 2026). The rule they were chosen by: the page trains one head
@@ -57,12 +65,14 @@ help_html = re.sub(r"<figure>.*?</figure>\s*", "", re.sub(r"<p><img [^>]*></p>\s
 if "<img" in help_html: raise SystemExit("a picture is left in the Help text")
 mark = (SRC / "brand" / "ek-ungli-mark.svg").read_text().strip()
 page = (HERE / "index.template.html").read_text()
-for k, v in {"VERSION": VERSION, "MARK": mark, "N": str(len(models)), "PARTS": data(parts), "MODELS": data(models), "LESSONS": data(lessons),
+for k, v in {"VERSION": VERSION, "MARK": mark, "N": str(len(models)), "PARTS": data(parts), "MODELS": data(models), "LESSONS": data(lessons), "DEMOS": data(DEMOS),
              "MODELJS": data((HERE / "model.js").read_text()), "HELP": data(help_html)}.items():
     page = page.replace("{{" + k + "}}", v)
 out = HERE / "site"
 shutil.rmtree(out, ignore_errors=True); out.mkdir()
 (out / "index.html").write_text(page)
+(out / "demos").mkdir()
+for f in demos: shutil.copy(f, out / "demos" / f.name)
 run = (HERE / "run.template.html").read_text()   # Run a model: opens a model someone made and runs it (1 December 2026)
 for k, v in {"VERSION": VERSION, "MARK": mark}.items(): run = run.replace("{{" + k + "}}", v)
 (out / "run.html").write_text(run)
@@ -77,4 +87,8 @@ for f in ("og.png", "icon-32.png", "icon-180.png"):
     if (SRC / "brand" / f).exists(): shutil.copy(SRC / "brand" / f, out / f)
 shutil.copytree(HERE / "fonts", out / "fonts")
 if (SRC / "help" / "ek-ungli-help.pdf").exists(): shutil.copy(SRC / "help" / "ek-ungli-help.pdf", out / "ek-ungli-help.pdf")   # the designed guide (help/make-help.sh)
-print(f"built ek-ungli {VERSION}: {sum(len(v) for v in BLOCKS.values())} blocks in {len(BLOCKS)} types, {len(models)} records")
+for k, v in BLOCKS.items():
+    for n in v:
+        shown = [d["file"] for d in DEMOS if d["slots"].get(k) == n]
+        print(f"  {k}: {n}: " + (", ".join(shown) or "NO DEMO"))
+print(f"built ek-ungli {VERSION}: {sum(len(v) for v in BLOCKS.values())} blocks in {len(BLOCKS)} types, {len(models)} records, {len(DEMOS)} demo models")

@@ -7,7 +7,7 @@ import { pack } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const json = (id) => JSON.parse($(id).textContent);
-const PARTS = json('parts-data'), MODELS = json('models-data'), LESSONS = json('lessons-data'), MODELJS = json('modeljs-data');
+const PARTS = json('parts-data'), MODELS = json('models-data'), LESSONS = json('lessons-data'), DEMOS = json('demos-data'), MODELJS = json('modeljs-data');
 const VERSION = document.body.dataset.version;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const button = (text, cls, fn, title) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; if (title) b.title = title; return b; };
@@ -578,24 +578,36 @@ function close() {
 function load(d) { doc = upgrade(d); $('name').value = doc.name; $('about').value = doc.about; draw(); resetKeying(); }
 function draw() { slots(); kindsSheet(); textsSheet(); keysSheet(); testerSheet(); exportSheet(); reading(); }
 
-// Every record of a built and public NSMnum opens here with the blocks this page has; the rest are listed (ungli's rule of
-// 13 November 2026: "non-public in-progress nsm's should not be openable in exemplars. list them, make openable when public").
-const openable = (m) => m.built && m.public;
+// The build keeps only the records of built and public NSMnum. One opens here only if this page can train it, which is when
+// every element in its record is a block here (his words, 3 December 2026: "if exemplars cannot be trained in ek-ungli do not put open button").
+const needs = (m) => Object.entries(m.elements).filter(([k, v]) => PARTS.some((t) => t.name === k) && FIXED[k] !== v && !(has(k, v) && !FIXED[k]));
 function openRecord(m) {
   const d = blank(); d.name = 'Like ' + m.name; d.about = m.job;
-  for (const [k, v] of Object.entries(m.elements)) { if (!PARTS.some((t) => t.name === k)) continue; if (FIXED[k] === v) continue; if (has(k, v) && !FIXED[k]) d.slots[k] = v; else d.unplaced.push([k, v, m.name]); }
+  for (const [k, v] of Object.entries(m.elements)) if (has(k, v) && !FIXED[k]) d.slots[k] = v;
   if (d.slots['answers with'] === 'an item') d.kinds = ['', '', ''];
   load(d); keep(); history.replaceState(null, '', '#' + m.slug);
 }
+const entry = (name, d, open) => { const e = el('div', 'entry'), t = el('div'); t.append(el('b', null, name), el('div', 'd', d)); e.append(t, button('Open', 'btn', () => { close(); open(); })); return e; };
+async function openDemo(d) {
+  try { const r = await fetch('demos/' + d.file); if (!r.ok) throw new Error(); load(await r.json()); keep(); history.replaceState(null, '', location.pathname); } catch (e) { toast('That demo model did not load.'); }
+}
 function showExemplars() {
   dialog((box) => {
-    box.append(el('h2', null, 'Exemplars'), el('p', null, 'The NSMnum I have built. A built and public one opens here with the blocks this page can train; what it needs and this page cannot train is marked on its slot. Its keys and texts stay with it: you key your own.'));
+    box.append(el('h2', null, 'Exemplars'), el('p', null, 'The NSMnum I have built and made public. A model opens here only if this page can train it; for the others, the list names what each needs that this page cannot train. Their keys and texts stay with them: you key your own.'));
     const list = el('div', 'list');
     for (const m of MODELS) {
-      const e = el('div', 'entry' + (openable(m) ? '' : ' off')), t = el('div'); t.append(el('b', null, m.name), el('div', 'd', m.job + ' · ' + m.status));
-      e.append(t, openable(m) ? button('Open', 'btn', () => { close(); openRecord(m); }) : el('span', 'd', 'opens once public'));
+      const n = needs(m), e = entry(m.name, m.job + ' · ' + m.status + (n.length ? ' · Not trained here. It needs blocks this page does not have: ' + n.map(([k, v]) => v + ' (in “' + k + '”)').join(', ') + '.' : ''), () => openRecord(m));
+      if (n.length) e.lastChild.remove();
       list.append(e);
     }
+    box.append(list);
+  });
+}
+// Demo models have their own section, apart from Exemplars (his words, 3 December 2026: "do no put demo models in exemplars - make demo models section").
+function showDemos() {
+  dialog((box) => {
+    box.append(el('h2', null, 'Demo models'), el('p', null, 'Models made to show the tool. Each opens whole, with its texts or pictures and its keys, so you can look at the keys, train it and test it. Their texts and keys were made for this, some written and some made by code: never train a real model on them.'));
+    const list = el('div', 'list'); for (const d of DEMOS) list.append(entry(d.name, d.about, () => openDemo(d)));
     box.append(list);
   });
 }
@@ -653,6 +665,7 @@ $('name').oninput = () => { doc.name = $('name').value; keep(); };
 $('about').oninput = () => { doc.about = $('about').value; keep(); };
 $('howBtn').onclick = showHow;
 $('exemplarsBtn').onclick = showExemplars;
+$('demosBtn').onclick = showDemos;
 $('modelsBtn').onclick = showModels;
 // On a phone the blocks are a tray along the bottom of the screen, so a block and its slot are on screen together; it folds away.
 $('helpBtn').onclick = showHelp;
@@ -674,7 +687,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 blocks();
-const start = MODELS.find((m) => openable(m) && '#' + m.slug === location.hash);
+const start = MODELS.find((m) => !needs(m).length && '#' + m.slug === location.hash);
 if (start) openRecord(start);
 else load(read()[0] || blank());
 let seen = false; try { seen = localStorage.getItem('ek-ungli-seen') === '1'; } catch (e) {}
