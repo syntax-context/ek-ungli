@@ -96,30 +96,18 @@
       "learns from": "another model's labels",
       "runs on": "a small server",
       "data comes from": "texts people wrote",
-      "tested on": "your keys, given blind",
+      "tested on": "sets keyed by hand",
       "how many": "tens of thousands"
     },
     "results": [
       {
-        "value": "576 of 603",
-        "what": "sentences marked as I marked them (Haiku 441, Sonnet 456)",
-        "test": "603 sentences I marked before any model saw them",
-        "date": "30 October 2026"
-      },
-      {
-        "value": "62 of 72",
-        "what": "good-noise sentences found (Haiku 72, Sonnet 67)",
-        "test": "the same 603 sentences",
-        "date": "30 October 2026"
-      },
-      {
         "value": "176 of 182",
-        "what": "sentences right on the sets keyed under the present marks",
-        "test": "sets I keyed",
+        "what": "sentences right",
+        "test": "the test sentences used while it was made, marked by Claude to my definitions; I corrected some",
         "date": "3 November 2026"
       }
     ],
-    "notes": "Hosted models matched or beat it on the good noise. Its whole lead over them is one boundary, abstract nonsense, which they called the good noise. The version last served trained on another model's reading, on my word; I had not keyed those rows. Two soups of the same arm differ by 13 to 16 lines on the large sets, so a smaller gap decides nothing.",
+    "notes": "Claude marked the sentences it was tested on, and I corrected some, so the figure shows what it was made to do and not how it does on new writing. There is no figure yet on writing I have marked blind. The version last served trained on another model's reading, on my word; I had not keyed those rows. Two soups of the same arm differ by 13 to 16 lines on the large sets, so a smaller gap decides nothing.",
     "built": true,
     "public": "https://github.com/syntax-context/aadha/releases/tag/v0.8.1",
     "by": "Prayas Abhinav",
