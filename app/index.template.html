@@ -8,14 +8,14 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="ek-ungli: one NSMnum, keyed and trained in the page">
 <meta property="og:description" content="Lay out one NSMnum, key your own texts on a blind sheet, train it in the page from nothing, and download it once it agrees with keys it was not trained on.">
-<meta property="og:url" content="https://ek-ungli.syntax.prayasabhinav.net/">
-<meta property="og:image" content="https://ek-ungli.syntax.prayasabhinav.net/og.png?v={{VERSION}}">
+<meta property="og:url" content="https://ek-ungli.koher.app/">
+<meta property="og:image" content="https://ek-ungli.koher.app/og.png?v={{VERSION}}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="ek-ungli: one chalk stroke with a yellow tip on a slate, beside its name">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://ek-ungli.syntax.prayasabhinav.net/og.png?v={{VERSION}}">
-<link rel="canonical" href="https://ek-ungli.syntax.prayasabhinav.net/">
+<meta name="twitter:image" content="https://ek-ungli.koher.app/og.png?v={{VERSION}}">
+<link rel="canonical" href="https://ek-ungli.koher.app/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -43,15 +43,24 @@
   <aside class="blocks">
     <h2>Blocks <button class="tray-toggle" id="trayBtn" type="button" aria-expanded="true">Hide</button></h2>
     <p>Drag a block onto its slot on the slate. Blocks are placed only by dragging; a click places nothing.</p>
-    <p>These are the blocks of the NSMnum syntax this page can train. <a href="https://ungli.syntax.prayasabhinav.net/">ungli</a> has the rest, and lays out tasks of many steps.</p>
+    <p>These are the blocks of the NSMnum syntax this page can train. <a href="https://ungli.koher.app/">ungli</a> has the rest, and lays out tasks of many steps.</p>
     <div id="parts"></div>
   </aside>
   <main>
     <div class="head">
       <input id="name" placeholder="Name the model" aria-label="Name of the model" autocomplete="off">
       <textarea id="about" rows="2" placeholder="What it is for, in a sentence or two" aria-label="What the model is for"></textarea>
-      <p class="lede">One NSMnum (Narrow Small Model [numerating]): it answers with one of a few kinds, or with none, and code decides what follows. It starts from nothing and learns only from your keys, here in this page. Once it agrees with keys it was not trained on, clearly more than chance, you can download it.</p>
+      <p class="lede">One NSMnum (Narrow Small Model [numerating]): it answers with one of a few kinds, or with none, and code decides what follows. It starts from nothing and learns only from your keys, here in this page. Once it agrees with keys it was not trained on at least 20 points better than always giving your commonest key, and than the same model untrained, you can download it. <button class="behind-btn" id="behindBtn" type="button" aria-expanded="false" aria-controls="behind">Behind the page</button></p>
     </div>
+    <section class="behind" id="behind" hidden aria-labelledby="behindTitle">
+      <h2 id="behindTitle">Three layers, held apart</h2>
+      <p class="sub">A model made here has three layers, each handing on to the next. No model writes a word anywhere in it. The model answers with a number, and every sentence on this page was written in advance.</p>
+      <ol class="tiers">
+        <li class="tier"><svg class="mk" viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="7" width="26" height="26" rx="4" fill="none" stroke="#b8c0ba" stroke-width="2" stroke-dasharray="3 3"/><path d="M33 20h11" stroke="#b8c0ba" stroke-width="2" stroke-linecap="round"/><text x="54" y="29" font-family="Kalam, cursive" font-size="24" font-weight="700" fill="#e6cf4e" text-anchor="middle">2</text></svg><h3>NSMnum (Narrow Small Models [numerating])</h3><p>The model reads one item and answers with a number: one of the kinds you named, or none. It learns only from your keys, and it gives no verdict.</p><p class="here"><b>On this page</b> trained in your browser, from your keys.</p></li>
+        <li class="tier"><svg class="mk" viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12 36V5M52 36V5" stroke="#efeee6" stroke-width="3" stroke-linecap="round"/><path d="M12 14h40M12 26h40" stroke="#b8c0ba" stroke-width="2" stroke-linecap="round"/></svg><h3>Code</h3><p>Code checks every answer and decides what follows; an answer of none counts as don&rsquo;t know. It measures the model against keys it was not trained on, and holds the download until the model is at least 20 points above both always giving your commonest key and the same model untrained.</p><p class="here"><b>On this page</b> the gate under your keys, and the page itself.</p></li>
+        <li class="tier"><svg class="mk" viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M14 6v28M23 6v28M32 6v28M41 6v28" stroke="#efeee6" stroke-width="2.5" stroke-linecap="round"/><path d="M8 28L48 11" stroke="#e6cf4e" stroke-width="2.5" stroke-linecap="round"/></svg><h3>A person, or rules written in advance</h3><p>You name the kinds, key the texts on a blind sheet, and decide whether the model is fit for what you made it for. Where you are not there to decide, rules you wrote in advance for its answers stand in.</p><p class="here"><b>On this page</b> you, giving the keys.</p></li>
+      </ol>
+    </section>
     <section class="slate" aria-label="The model">
       <h2>The model</h2>
       <p class="sub">Fill five slots by dragging; “learns from” is fixed to your own keys, and the dotted two are optional.</p>
@@ -65,7 +74,7 @@
   </main>
   <aside class="reading" id="reading" aria-live="polite"></aside>
 </div>
-<footer>Version {{VERSION}}. ek-ungli is a variant of <a href="https://ungli.syntax.prayasabhinav.net/">ungli</a> (<i>ungli rakhna</i>, to put a finger on the exact spot), for one model; it is built on <a href="https://syntax.prayasabhinav.net/nsmnum/">the NSMnum syntax</a> and reads my records of {{N}} NSMnum. A project of Prayas Abhinav: the text and drawings CC BY 4.0, <a href="https://github.com/syntax-context/ek-ungli">its source</a> AGPL-3.0. Your texts, your keys and your model stay in this browser and in the files you save: nothing is sent anywhere, and nothing is counted.</footer>
+<footer><a class="koher" href="https://koher.app/" title="Koher, which makes ek-ungli">{{KOHER}}<span>a Koher tool</span></a> Version {{VERSION}}. ek-ungli is a variant of <a href="https://ungli.koher.app/">ungli</a> (<i>ungli rakhna</i>, to put a finger on the exact spot), for one model; it is built on <a href="https://syntax.prayasabhinav.net/nsmnum/">the NSMnum syntax</a> and reads my records of {{N}} NSMnum. A project of Prayas Abhinav: the text and drawings CC BY 4.0, <a href="https://github.com/syntax-context/ek-ungli">its source</a> AGPL-3.0. Your texts, your keys and your model stay in this browser and in the files you save: nothing is sent anywhere, and nothing is counted.</footer>
 <div class="veil" id="veil" hidden><div class="box" id="box" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
 <script type="application/json" id="parts-data">{{PARTS}}</script>

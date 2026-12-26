@@ -64,6 +64,16 @@ DRAWINGS = {
     ("does", "spots"):   # a sound goes in; one of the sounds recorded in advance is the answer
         f'<path d="M6 40L10 32L14 48L18 26L22 54L26 34L30 46L34 40" stroke="{C}" stroke-width="2"/>' + model(48) + arrow(72, 40, 82, C) +
         "".join(f'<path d="M88 {20 + i * 12}L92 {17 + i * 12}L96 {23 + i * 12}L100 {17 + i * 12}L104 {23 + i * 12}L108 {20 + i * 12}" stroke="{Y if i == 1 else D}" stroke-width="{2 if i == 1 else 1.4}"/>' for i in range(4)),
+    ("does", "tells sounds apart"):   # a sound goes in; one of a few kinds of sound, each drawn by its shape, is the answer
+        f'<path d="M6 40L10 32L14 48L18 26L22 54L26 34L30 46L34 40" stroke="{C}" stroke-width="2"/>' + model(48) + arrow(72, 40, 82, C) +
+        f'<path d="M88 22L94 16L100 28L106 22" stroke="{D}" stroke-width="1.6"/>' + box(86, 32, 24, 16, Y, 3) + line(92, 40, 92, 40, Y, 3) + line(98, 36, 98, 44, Y, 3) + line(104, 40, 104, 40, Y, 3) +
+        f'<path d="M88 62Q97 52 106 62" stroke="{D}" stroke-width="1.6"/>',
+    ("reads", "a spoken word"):   # a mouth, and the one word it says
+        f'<path d="M12 40Q26 22 40 40Q26 58 12 40Z" stroke="{C}" stroke-width="2"/>' + line(16, 40, 36, 40, D, 1.4) +
+        f'<path d="M48 40L54 34L60 46L66 26L72 54L78 32L84 46L90 38L96 42L104 40" stroke="{Y}" stroke-width="2"/>' + line(48, 62, 104, 62, D, 1) + line(48, 58, 48, 66, D, 1) + line(104, 58, 104, 66, D, 1),
+    ("reads", "a short sound"):   # a knock on a door, and the short burst it makes
+        box(10, 12, 30, 56, C, 3) + dot(34, 42, 1.8, C) + f'<path d="M46 30L52 34M46 40L54 40M46 50L52 46" stroke="{D}" stroke-width="2"/>' +
+        f'<path d="M62 40L68 40L71 18L75 60L79 26L83 50L87 36L92 42L110 40" stroke="{Y}" stroke-width="2"/>',
     ("reads", "a second of sound"):   # a line of sound, and the one loudest second of it that the model hears
         line(8, 40, 112, 40, D, 1) + f'<path d="M8 40L16 38L22 43L28 36L34 46L40 28L45 54L50 20L55 60L60 24L65 56L70 30L75 48L80 36L86 43L94 39L104 41L112 40" stroke="{C}" stroke-width="2"/>' +
         box(36, 12, 42, 56, Y, 3, dash=True),
@@ -113,6 +123,9 @@ DRAWINGS = {
     ("runs on", "a phone's browser"):
         box(38, 6, 32, 68, C, 6) + line(50, 66, 58, 66) + box(45, 26, 18, 20, Y, 3) + dots(50, 32, 3, 3, 4, D, .9) +
         arrow(76, 36, 98, D) + f'<path d="M100 28L112 44M112 28L100 44" stroke="{C}" stroke-width="2"/>',   # nothing sent out
+    ("runs on", "a Raspberry Pi 5"):   # a small board with its pins and its chip; nothing is sent out
+        box(10, 16, 70, 48, C, 4) + dots(16, 21, 12, 2, 5, D, 1) + box(34, 36, 20, 18, Y, 2) + box(60, 34, 14, 10, D, 2) + box(60, 48, 14, 10, D, 2) + dot(16, 58, 2, C) +
+        arrow(84, 40, 98, D) + f'<path d="M100 32L112 48M112 32L100 48" stroke="{C}" stroke-width="2"/>',
     ("runs on", "a small server"):
         box(14, 16, 48, 14, C) + box(14, 34, 48, 14, Y) + box(14, 52, 48, 14, C) +
         dot(22, 23, 1.8, Y) + dot(22, 41, 1.8, Y) + dot(22, 59, 1.8, Y) + line(30, 41, 54, 41, D) +
@@ -127,6 +140,14 @@ DRAWINGS = {
     ("data comes from", "recordings made for it"):
         box(10, 14, 46, 52, C, 6) + f'<path d="M18 50A15 15 0 0 1 48 50" stroke="{D}" stroke-width="2"/>' + line(33, 50, 42, 36, Y, 2.5) + dot(33, 50, 2.4, Y) +
         arrow(60, 40, 72, D) + f'<path d="M76 44L82 34L88 48L94 28L100 44L106 38L112 40" stroke="{Y}" stroke-width="2"/>',
+    ("data comes from", "sounds people published"):   # recordings other people made, each with its licence
+        "".join(box(8 + i * 36, 18 + (i % 2) * 6, 32, 36, Y if i == 1 else C, 3) + f'<path d="M{12 + i * 36} {36 + (i % 2) * 6}l4 -6l4 10l4 -14l4 12l4 -6l4 4" stroke="{Y if i == 1 else D}" stroke-width="1.6"/>' +
+                f'<circle cx="{24 + i * 36}" cy="{64 + (i % 2) * 6}" r="5" stroke="{D}" stroke-width="1.6"/>' + char(24 + i * 36, 68 + (i % 2) * 6, "c", D, 9) for i in range(3)),
+    ("data comes from", "sounds code made"):   # code draws the sound itself, so the answer is known from how it was made
+        box(8, 14, 40, 24, D, 3, dash=True) + char(28, 31, "sin", C, 12) + arrow(52, 26, 64, D) +
+        f'<path d="M68 26Q74 10 80 26T92 26T104 26T116 26" stroke="{Y}" stroke-width="2"/>' +
+        box(8, 46, 40, 24, D, 3, dash=True) + line(16, 58, 20, 58, C, 3) + line(28, 58, 32, 58, C, 3) + arrow(52, 58, 64, D) +
+        f'<path d="M68 58L76 58L78 48L80 68L82 58L92 58L94 48L96 68L98 58L112 58" stroke="{Y}" stroke-width="2"/>',
     ("data comes from", "rows code made from templates"):
         box(8, 12, 46, 24, D, 3, dash=True) + line(14, 24, 24, 24, C) + box(27, 19, 12, 10, Y, 2) + line(42, 24, 48, 24, C) + arrow(58, 24, 70, D) +
         "".join(line(74, 14 + i * 10, 96, 14 + i * 10, C) + box(98, 10 + i * 10, 12, 8, Y, 2) for i in range(6)),

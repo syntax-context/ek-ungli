@@ -15,7 +15,7 @@ export async function pack(m) {
   for (let i = 0; i < DIMS; i++) if (W.some((r) => r[i] !== 0)) used.push(i);
   const int = (v) => Math.round(v * 1e5);
   const o = { v: 1, n: m.name, b: m.about || '', a: m.answers, r: m.reads, ...(m.starts && m.starts !== 'nothing' ? { s: m.starts } : {}), m: m.measured,
-    h: { b: m.head.bias.map(int), i: used.map((v, k) => (k ? v - used[k - 1] : v)), w: W.map((r) => used.map((i) => int(r[i]))) } };
+    h: { ...(m.head.marks ? { k: 1 } : {}), b: m.head.bias.map(int), i: used.map((v, k) => (k ? v - used[k - 1] : v)), w: W.map((r) => used.map((i) => int(r[i]))) } };
   return b64(await squeeze(new TextEncoder().encode(JSON.stringify(o)), true));
 }
 
@@ -24,5 +24,5 @@ export async function unpack(text) {
   if (o.v !== 1) throw new Error('This link was made by a newer ek-ungli.');
   const idx = []; o.h.i.reduce((at, d, k) => { const v = k ? at + d : d; idx.push(v); return v; }, 0);
   const weights = o.h.w.map((row) => { const r = new Array(DIMS).fill(0); row.forEach((v, k) => { r[idx[k]] = v / 1e5; }); return r; });
-  return { name: o.n, about: o.b, answers: o.a, reads: o.r, starts: o.s, measured: o.m, head: { weights, bias: o.h.b.map((v) => v / 1e5) } };
+  return { name: o.n, about: o.b, answers: o.a, reads: o.r, starts: o.s, measured: o.m, head: { weights, bias: o.h.b.map((v) => v / 1e5), ...(o.h.k ? { marks: true } : {}) } };
 }

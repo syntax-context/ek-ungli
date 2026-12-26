@@ -31,6 +31,11 @@
           "gives": "It says which of the words or sounds recorded in advance occurred."
         },
         {
+          "name": "tells sounds apart",
+          "description": "says which kind of sound it heard, from a few kinds set in advance",
+          "gives": "It says which kind of sound it heard, from a few kinds set in advance."
+        },
+        {
           "name": "scores",
           "description": "gives each option a number, and code takes the highest",
           "gives": "It gives each option a number, and code takes the highest."
@@ -92,6 +97,16 @@
           "name": "a second of sound",
           "description": "a second or two of sound from a microphone",
           "gives": "It hears a second or two of sound at a time."
+        },
+        {
+          "name": "a spoken word",
+          "description": "one word or short phrase, said once, up to a second long",
+          "gives": "It hears one spoken word at a time."
+        },
+        {
+          "name": "a short sound",
+          "description": "one sound of a thing, such as a knock, a clap or a page turning, up to a second long",
+          "gives": "It hears one short sound at a time."
         },
         {
           "name": "numbers",
@@ -396,6 +411,14 @@
         {
           "name": "recordings made for it",
           "description": "sound or sensor recordings made for this model, in the place it will run"
+        },
+        {
+          "name": "sounds people published",
+          "description": "recordings other people made and released under a licence that lets you use them, such as CC0"
+        },
+        {
+          "name": "sounds code made",
+          "description": "tones, beeps or knocks that code makes, with the answer known from how each was made"
         },
         {
           "name": "runs simulated by code",

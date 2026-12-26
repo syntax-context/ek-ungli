@@ -7,16 +7,21 @@
 export const DIMS = 4096;   // the length of the list of counts
 
 const fnv = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0; return h; };
-const words = (text) => text.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu) || [];
+// Until 0.4.5 a word was letters and digits only, which cut every vowel sign, virama and nasal mark out of the Indian scripts (पानी was
+// read as प and न). A head trained since then carries marks: true and reads whole words, joiners included; a head without it was
+// trained on the cut words, so it goes on reading them and its answers never change.
+const CUT = /[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu;
+const WHOLE = /[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’]\p{L}[\p{L}\p{M}\u200c\u200d]*)?/gu;
+export const words = (text, marks) => text.toLowerCase().normalize('NFKC').match(marks ? WHOLE : CUT) || [];
 
 // Starting from nothing: each word, each pair of neighbouring words and each three letters inside a word is counted into one
 // of DIMS places, chosen by a hash, with a sign from the same hash. The second of two sentences is counted apart from the first.
 // The list is scaled to length one. Returned sparse: the places used and their values.
-export function hashed(text) {
+export function hashed(text, marks) {
   const counts = new Map();
   const add = (f) => { const h = fnv(f), i = h % DIMS; counts.set(i, (counts.get(i) || 0) + (h >>> 31 ? -1 : 1)); };
   text.split('\n').slice(0, 2).forEach((part, n) => {
-    const w = words(part), p = n ? '2' : '';
+    const w = words(part, marks), p = n ? '2' : '';
     w.forEach((x, i) => {
       add(p + 'w ' + x);
       if (i) add(p + 'b ' + w[i - 1] + ' ' + x);
@@ -31,17 +36,19 @@ export function hashed(text) {
 
 // Models that read no text (his words, 1 December 2026: "add examples of non-reader models too - routes and models"): numbers, a window
 // of sensor readings, or codes become counts in the same DIMS places, so one head and one trainer serve them all; text goes on through
-// hashed() unchanged. features(reads, input) is what every caller uses, with the model's own "reads".
+// hashed() unchanged. features(reads, input, starts, marks) is what every caller uses, with the model's own "reads" and its head's marks.
 const NUMERIC = new Set(['numbers', 'a window of sensor readings']);
 // what to put in an ask box for a model that reads no text (none for text)
-export const askFor = (reads) => ({ 'an image': 'Choose an image', 'a second of sound': 'Choose a sound', 'numbers': 'Numbers in order, such as 210, 205, 230', 'a window of sensor readings': 'Readings in order, oldest first, such as 80, 72, 61, 50', 'codes': 'A code, such as 998313' })[reads];
+const SOUND = new Set(['a second of sound', 'a spoken word', 'a short sound']);   // the three reads that hear
+export const isSoundRead = (reads) => SOUND.has(reads);
+export const askFor = (reads) => (SOUND.has(reads) ? 'Choose a sound' : { 'an image': 'Choose an image', 'numbers': 'Numbers in order, such as 210, 205, 230', 'a window of sensor readings': 'Readings in order, oldest first, such as 80, 72, 61, 50', 'codes': 'A code, such as 998313' }[reads]);
 export const ENCODER = 'a frozen image encoder';   // the one start that is not nothing: an image model may start from it (encoder/encoder.js)
-export function features(reads, input, starts) {
+export function features(reads, input, starts, marks) {
   if (NUMERIC.has(reads)) return counted(numberFeatures(String(input)));
   if (reads === 'codes') return counted(codeFeatures(String(input)));
   if (reads === 'an image') return starts === ENCODER ? encoded(String(input)) : counted(imageFeatures(String(input)));
-  if (reads === 'a second of sound') return counted(soundFeatures(String(input)));
-  return hashed(String(input));
+  if (SOUND.has(reads)) return counted(soundFeatures(String(input)));
+  return hashed(String(input), marks);
 }
 function counted(feats) {   // as hashed() counts: a place by hash, a sign from the same hash, scaled to length one
   const counts = new Map();
@@ -136,15 +143,19 @@ function imageFeatures(text) {
 // As everywhere here, it starts from nothing: no sound model is under it.
 export const RATE = 8000;
 const MU = 255, FRAME = 256, HOP = 128, BANDS_N = 16, PARTS_N = 8;
-export function soundText(samples, rate) {   // any mono samples between -1 and 1, at any rate, to the item
+// A word or a short sound is one item, its loudest second. Running sound ("a second of sound") is cut into every second of it, one item
+// each, up to EVERY_MAX, all scaled by the loudest moment of the whole recording, so a quiet second stays quiet.
+const EVERY_MAX = 60;
+export function soundText(samples, rate, every = false) {   // any mono samples between -1 and 1, at any rate, to the item (or, for every, the items)
   const n = Math.floor(samples.length * RATE / rate), at = new Float32Array(Math.max(n, RATE)), step = rate / RATE;
   for (let i = 0; i < n; i++) { const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step)); let s = 0; for (let j = a; j < b && j < samples.length; j++) s += samples[j]; at[i] = s / (b - a); }
+  const item = (cut, peak) => { let bin = ''; for (const v of cut) { const x = Math.max(-1, Math.min(1, v / peak)), m = Math.sign(x) * Math.log1p(MU * Math.abs(x)) / Math.log1p(MU); bin += String.fromCharCode(Math.round((m + 1) * 127.5)); } return 'snd:' + btoa(bin); };
+  const peakOf = (cut) => cut.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
+  if (every) { const peak = peakOf(at); return Array.from({ length: Math.min(EVERY_MAX, Math.floor(at.length / RATE)) }, (_, k) => item(at.subarray(k * RATE, (k + 1) * RATE), peak)); }
   let best = 0, bestE = -1, e = 0;   // the loudest second
   for (let i = 0; i < at.length; i++) { e += at[i] * at[i]; if (i >= RATE) e -= at[i - RATE] * at[i - RATE]; if (i >= RATE - 1 && e > bestE) { bestE = e; best = i - RATE + 1; } }
-  const cut = at.subarray(best, best + RATE), peak = cut.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
-  let bin = '';
-  for (const v of cut) { const x = v / peak, m = Math.sign(x) * Math.log1p(MU * Math.abs(x)) / Math.log1p(MU); bin += String.fromCharCode(Math.round((m + 1) * 127.5)); }
-  return 'snd:' + btoa(bin);
+  const cut = at.subarray(best, best + RATE);
+  return item(cut, peakOf(cut));
 }
 export function soundSamples(text) {   // the item back to samples between -1 and 1, RATE a second (to play it, and to count it)
   if (!text.startsWith('snd:')) return new Float32Array(0);
@@ -152,12 +163,12 @@ export function soundSamples(text) {   // the item back to samples between -1 an
   for (let i = 0; i < raw.length; i++) { const m = raw.charCodeAt(i) / 127.5 - 1; out[i] = Math.sign(m) * (Math.pow(1 + MU, Math.abs(m)) - 1) / MU; }
   return out;
 }
-export async function soundOf(file) {   // in a browser: a sound file or a recording to the item
+export async function soundOf(file, every = false) {   // in a browser: a sound file or a recording to the item, or to every second of it
   const ctx = new (globalThis.AudioContext || globalThis.webkitAudioContext)();
   try {
     const buf = await ctx.decodeAudioData(await file.arrayBuffer()), mono = new Float32Array(buf.length);
     for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) mono[i] += d[i] / buf.numberOfChannels; }
-    return soundText(mono, buf.sampleRate);
+    return soundText(mono, buf.sampleRate, every);
   } finally { ctx.close(); }
 }
 function spectrum(re) {   // the power at each pitch of FRAME samples (a plain radix-2 FFT)
@@ -191,6 +202,8 @@ function soundFeatures(text) {
   peaks.forEach((p, i) => { f.push('peak ' + p); if (i) { f.push(`peak ${peaks[i - 1]} ${p}`, 'move ' + (p > peaks[i - 1] ? 'up' : p < peaks[i - 1] ? 'down' : 'same')); } });
   const loud = frames.map((fr) => level(Math.max(...fr)) >= 2);
   f.push('sounding ' + Math.round(loud.filter(Boolean).length / loud.length * 6), 'bursts ' + Math.min(6, loud.filter((v, i) => v && !loud[i - 1]).length));
+  const rms = Math.sqrt(s.reduce((a, v) => a + v * v, 0) / s.length), db = 20 * Math.log10(rms + 1e-9);   // how loud the second is against the loudest moment of its recording
+  f.push('loud ' + (db > -12 ? 4 : db > -20 ? 3 : db > -30 ? 2 : db > -42 ? 1 : 0));
   return f;
 }
 

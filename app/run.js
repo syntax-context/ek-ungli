@@ -1,7 +1,7 @@
 // Run a model: open an NSMnum made in ek-ungli, from any file ek-ungli gives (model file, page, code, or a Save file with a trained
 // model), and run it on texts, one at a time or many at once. His words, 1 December 2026: "can we make browser tool to open file and
 // run model?". It uses model.js, the same code the page and every download run, so an answer here is the answer anywhere.
-import { features, place, DIMS, askFor, pictureOf, soundOf } from '/model.js';
+import { features, place, DIMS, askFor, pictureOf, soundOf, isSoundRead } from '/model.js';
 import { unpack } from '/share.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,7 @@ function readModel(text, fileName) {
   return { ...m, name: m.name || 'Unnamed model', two: m.reads === 'two sentences' };
 }
 
-const answer = (first, second) => { const p = place(M.head, features(M.reads, M.two ? first + '\n' + (second || '') : first, M.starts)); return p < M.answers.length ? M.answers[p] : null; };
+const answer = (first, second) => { const p = place(M.head, features(M.reads, M.two ? first + '\n' + (second || '') : first, M.starts, M.head.marks)); return p < M.answers.length ? M.answers[p] : null; };
 const shown = (a) => (a === null ? 'none: don’t know' : a);
 const pct = (v) => Math.round(v * 100) + '%';
 
@@ -51,7 +51,7 @@ function show() {
     card.append(f);
   }
   card.hidden = false; $('work').hidden = false; $('cleared').hidden = true;
-  const snd = M.reads === 'a second of sound', pic = M.reads === 'an image' || snd;   // sounds are chosen from files as images are
+  const snd = isSoundRead(M.reads), pic = M.reads === 'an image' || snd;   // sounds are chosen from files as images are
   $('pics').accept = snd ? 'audio/*' : 'image/*'; $('choose').textContent = snd ? 'Choose sounds' : 'Choose images';   // an image model: images are chosen from files, shrunk and answered here, one or many
   $('a').hidden = pic; $('answer').hidden = pic; $('choose').hidden = !pic; $('picOut').hidden = true; $('tabMany').hidden = pic; if (pic) tab(true);
   $('b').hidden = !M.two;
@@ -133,7 +133,7 @@ $('csv').onclick = csv;
 $('choose').onclick = () => $('pics').click();
 $('pics').onchange = async () => {
   const out = $('picOut'); out.replaceChildren(); out.hidden = false; $('oneOut').textContent = '';
-  const read = M.starts === 'a frozen image encoder' ? (await import('/encoder/encoder.js')).encodedPicture : M.reads === 'a second of sound' ? soundOf : pictureOf;   // an encoder model reads through the encoder
+  const read = M.starts === 'a frozen image encoder' ? (await import('/encoder/encoder.js')).encodedPicture : isSoundRead(M.reads) ? soundOf : pictureOf;   // an encoder model reads through the encoder
   for (const f of $('pics').files) { const li = el('li'); try { li.append(el('span', null, f.name), ' ', el('b', null, shown(answer(await read(f))))); } catch (e) { li.append(f.name + ': could not be read'); } out.append(li); }
   $('pics').value = '';
 };

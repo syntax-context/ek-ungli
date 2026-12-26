@@ -1,7 +1,7 @@
 // ek-ungli: one NSMnum laid out from blocks, keyed by the person on a blind sheet from their own texts, trained in this page
 // from nothing, and downloadable only once keys held out of training show a difference (the gate in keying.js, as in taali:
 // Prayas, 30 November 2026, "dysfunctional nsmnum projects should not be exportable"). Nothing is sent anywhere.
-import { features, DIMS, place, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE } from './model.js';
+import { features, DIMS, place, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE, isSoundRead } from './model.js';
 import { GATE, FOLDS, latestKeys, keyCounts, decide, trainAndCheck, untrainedHead, hashOf } from './keying.js';
 import { pack } from './share.js';
 
@@ -37,15 +37,16 @@ const K = () => kinds().length;
 const named = () => kinds().every((k) => k.trim()) && new Set(kinds().map((k) => k.trim().toLowerCase())).size === K();
 const complete = () => ESSENTIAL.every((p) => doc.slots[p]);
 const UNITS = { 'two sentences': ['pair of sentences', 'pairs of sentences'], 'a passage': ['passage', 'passages'], 'numbers': ['row of numbers', 'rows of numbers'],
-  'a window of sensor readings': ['window of readings', 'windows of readings'], 'codes': ['code', 'codes'], 'an image': ['image', 'images'], 'a second of sound': ['sound', 'sounds'] };
+  'a window of sensor readings': ['window of readings', 'windows of readings'], 'codes': ['code', 'codes'], 'an image': ['image', 'images'], 'a second of sound': ['second of sound', 'seconds of sound'], 'a spoken word': ['word', 'words'], 'a short sound': ['sound', 'sounds'] };
 const unit = () => (UNITS[doc.slots.reads] || ['sentence'])[0];
 const units = (n) => n + ' ' + (UNITS[doc.slots.reads] || ['sentence', 'sentences'])[n === 1 ? 0 : 1];
-const NOT_TEXT = ['numbers', 'a window of sensor readings', 'codes', 'an image', 'a second of sound'];   // read one to a line, never cut at full stops
+const NOT_TEXT = ['numbers', 'a window of sensor readings', 'codes', 'an image', 'a second of sound', 'a spoken word', 'a short sound'];   // read one to a line, never cut at full stops
 const isImage = () => doc.slots.reads === 'an image';
-const isSound = () => doc.slots.reads === 'a second of sound';
+const isSound = () => isSoundRead(doc.slots.reads);
+const running = () => doc.slots.reads === 'a second of sound';   // running sound: every second of a recording is an item, the quiet ones too
 const isFile = (text) => /^(img|snd):/.test(text);   // an item that is not words: an image's small copy, or a second of sound
 const fromEncoder = () => doc.slots['starts from'] === ENCODER;
-const feat = (t, starts = doc.slots['starts from']) => features(doc.slots.reads, t, starts);   // what this model's blocks make of an item
+const feat = (t, marks, starts = doc.slots['starts from']) => features(doc.slots.reads, t, starts, marks);   // what this model's blocks make of an item
 const fits = () => !fromEncoder() || isImage();   // the encoder reads only images
 // an item as a person sees it: the text, or for an image the small copy the model reads, shown large with its pixels square
 let speaker;
@@ -72,25 +73,27 @@ async function picturesOf(files) {   // each file to an item: the small copy, an
   if (fromEncoder()) { toast('Loading the image encoder (about 40 MB, once) …'); read = (await import('/encoder/encoder.js')).encodedPicture; }
   const out = []; for (const f of files) { try { out.push(await read(f)); } catch (e) { toast(f.name + ' could not be read as an image.'); } } return out;
 }
-async function soundsOf(files) { const out = []; for (const f of files) { try { out.push(await soundOf(f)); } catch (e) { toast((f.name || 'That') + ' could not be read as a sound.'); } } return out; }
-const filesOf = (files) => (isSound() ? soundsOf(files) : picturesOf(files));
-// A second and a half from the microphone, of which the loudest second is kept. Nothing is recorded until the button is pressed.
-async function record() {
+async function soundsOf(files, every = running()) { const out = []; for (const f of files) { try { out.push(...[await soundOf(f, every)].flat()); } catch (e) { toast((f.name || 'That') + ' could not be read as a sound.'); } } return out; }
+const filesOf = (files) => (isSound() ? soundsOf(files, false) : picturesOf(files));   // to test: one item, the loudest second
+// From the microphone: a second and a half, of which the loudest second is kept; or, for running sound, ten seconds, every second kept.
+// Nothing is recorded until the button is pressed.
+async function record(every = false) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), rec = new MediaRecorder(stream), parts = [];
   rec.ondataavailable = (e) => parts.push(e.data);
-  const done = new Promise((r) => { rec.onstop = r; }); rec.start(); await new Promise((r) => setTimeout(r, 1600)); rec.stop(); await done;
+  const done = new Promise((r) => { rec.onstop = r; }); rec.start(); await new Promise((r) => setTimeout(r, every ? 10300 : 1600)); rec.stop(); await done;
   stream.getTracks().forEach((t) => t.stop());
-  return soundOf(new Blob(parts, { type: rec.mimeType }));
+  return soundOf(new Blob(parts, { type: rec.mimeType }), every);
 }
-function recordButton(got) {
-  const b = button('Record a second', 'btn go', async () => {
+function recordButton(got, every = false) {
+  const b = button(every ? 'Record ten seconds' : 'Record a second', 'btn go', async () => {
     b.disabled = true; b.textContent = 'Listening…';
-    try { got(await record()); } catch (e) { toast('The microphone could not be used: ' + e.message); }
+    try { got(await record(every)); } catch (e) { toast('The microphone could not be used: ' + e.message); }
     b.disabled = false; b.textContent = 'Record another';
   });
   return b;
 }
 const base = () => ({ starts: doc.slots['starts from'] || 'nothing', reads: doc.slots.reads || '', kinds: K(), dims: DIMS });   // what the head's numbers depend on
+const pct = (v) => Math.round(v * 100) + '%';
 const keysNow = () => latestKeys(doc.keys, K());
 const passes = () => Boolean(doc.model) && doc.model.trainedOn === hashOf(keysNow(), base(), doc.model.head);
 
@@ -111,6 +114,8 @@ function items() {
 }
 
 // ---------- the blocks: placed only by dragging ----------
+const family = () => block('reads', doc.slots.reads).family;
+const fitsRead = (x) => !x.fits || !family() || x.fits.includes(family());
 function blocks() {
   const box = $('parts'); box.replaceChildren();
   for (const t of PARTS.filter((x) => !x.fixed)) {
@@ -118,6 +123,7 @@ function blocks() {
     if (t.need === 'optional') h.append(el('small', null, 'optional'));
     g.append(h);
     for (const x of t.elements) {
+      if (!fitsRead(x)) continue;   // the palette follows “reads”: a block that does not go with what the model reads is not shown
       const c = el('span', 'chip', x.name); c.title = x.description; c.draggable = true; c.tabIndex = 0; c.append(info(t, x));
       c.ondragstart = (e) => { e.dataTransfer.setData('text/plain', JSON.stringify([t.name, x.name])); e.dataTransfer.effectAllowed = 'copy'; };
       touchDrag(c, t.name, x.name);
@@ -250,10 +256,10 @@ function textsSheet() {
 }
 function showAddTexts() {
   if (isSound()) return dialog((box) => {
-    box.append(el('h2', null, 'Add sounds'), el('p', null, 'Record a word or a sound, one at a time, or open sound files. The page keeps the loudest second of each, in this browser, in the form the model hears: one channel, ' + RATE.toLocaleString('en-GB') + ' samples a second. Nothing is uploaded. Record each word or sound many times, and in more than one voice if more than one person will use it.'));
+    box.append(el('h2', null, 'Add sounds'), el('p', null, (running() ? 'Record ten seconds of the place the model will listen in, or open sound files. The page keeps every second of each as its own item, the quiet seconds too, so you can key them none.' : 'Record a word or a sound, one at a time, or open sound files. The page keeps the loudest second of each.') + ' It is kept in this browser, in the form the model hears: one channel, ' + RATE.toLocaleString('en-GB') + ' samples a second. Nothing is uploaded. Record each word or sound many times, and in more than one voice if more than one person will use it.'));
     const file = el('input'), last = el('div', 'item'); file.type = 'file'; file.accept = 'audio/*'; file.multiple = true; file.hidden = true;
     file.onchange = async () => { addTexts(await soundsOf(file.files)); close(); };
-    const row = el('div', 'row'); row.append(recordButton((t) => { addTexts([t]); last.replaceChildren(itemView(t, 160)); }), button('Open sound files', 'btn', () => file.click()), file); box.append(row, last);
+    const row = el('div', 'row'); row.append(recordButton((t) => { const got = [t].flat(); addTexts(got); last.replaceChildren(...got.slice(0, 10).map((x) => itemView(x, 90))); }, running()), button('Open sound files', 'btn', () => file.click()), file); box.append(row, last);
   });
   if (isImage()) return dialog((box) => {
     box.append(el('h2', null, 'Add images'), el('p', null, 'Open one or more images: photographs, drawings or diagrams. Each is shrunk to ' + SIDE + ' by ' + SIDE + ' pixels here, in this browser, and only that small copy is read and kept. The original image is not uploaded or saved.'));
@@ -295,9 +301,10 @@ async function retrain() {
   const mine = ++token, keys = keysNow(), s = sig(); trainedCount = keys.length; checking = true; keysSheet();
   await new Promise((r) => setTimeout(r, 30));
   try {
-    const result = await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text), () => new Promise((r) => setTimeout(r)));
+    const result = await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text, true), () => new Promise((r) => setTimeout(r)));
     if (mine !== token) return;
-    const plain = fromEncoder() && mine === token ? await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text, 'nothing'), () => new Promise((r) => setTimeout(r))) : null;   // the same keys, from nothing
+    if (result.head) result.head.marks = true;   // how it reads words stays with the head, in every file, link and page made from it (model.js, words())
+    const plain = fromEncoder() && mine === token ? await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text, true, 'nothing'), () => new Promise((r) => setTimeout(r))) : null;   // the same keys, from nothing
     if (mine !== token) return;
     check = { ...result, sig: s, ...(plain ? { plain: plain.scores.trained } : {}) };
     doc.model = result.gate.passed ? { head: result.head, measured: result.scores, trainedOn: hashOf(result.keys, base(), result.head) } : null;
@@ -337,13 +344,15 @@ function keysSheet() {
       b.append(el('span', null, label), track, el('span', null, Math.round(v * 100) + '%')); bars.append(b);
     }
     box.append(bars, el('p', 'quiet', 'How often each agrees with keys it was not trained on (' + now.folds + ' rounds, each time keeping a fifth of your keys out). “Commonest key” always gives the key you gave most. Yours must be at least ' + Math.round(GATE.overMajority * 100) + ' points above both.'));
+    if (now.named) box.append(el('p', 'quiet', 'On the ' + now.named.keys + ' keys that are not none: your model ' + pct(now.named.trained) + ', always giving the commonest of them ' + pct(now.named.majority) + '. It must be ' + Math.round(GATE.overMajority * 100) + ' points above there too, so that easy nones cannot hide guessing.'));
   }
   const verdict = el('p', 'verdict');
   if (why) verdict.textContent = why;
   else if (checking) verdict.textContent = 'Checking against keys held out of training…';
-  else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. It agrees with your keys clearly more than chance, so it can be downloaded.'; }
+  else if (now && passes() && now.named === undefined) verdict.textContent = 'Passed an earlier check, which sometimes let a guessing model through. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
+  else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. On keys it was not trained on, it is at least 20 points above both always giving your commonest key and the same model untrained, so it can be downloaded.'; }
   else if (!gate.enoughKeys || !gate.enoughPerKind) verdict.textContent = 'Not yet. Key ' + (gate.moreKeys ? gate.moreKeys + ' more items' : 'the answers that have too few keys') + ', and use every answer.';
-  else if (now) verdict.textContent = 'Not yet. It does not beat the commonest key and the untrained model by enough. Key more items, and key alike items alike.';
+  else if (now) verdict.textContent = 'Not yet. It does not beat ' + (gate.overMajority && gate.overUntrained ? 'the commonest of the keys that are not none' : 'the commonest key and the untrained model') + ' by enough. Key more items, and key alike items alike.';
   else verdict.textContent = 'Enough keys. Press Train, or key five more: it trains itself after every five.';
   box.append(verdict);
   const row = el('div', 'row');
@@ -443,7 +452,7 @@ function testerSheet() {
   const run = () => {
     const text = two ? a.value.trim() + '\n' + b.value.trim() : a.value.trim();
     if (!text.trim()) return toast('Write or paste a ' + unit() + ' first.');
-    const x = feat(text), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
+    const x = feat(text, head.marks), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
     out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x)));
   };
   if (isImage() || isSound()) {   // an image or a sound to test: chosen from a file or recorded, made small here, answered here
@@ -474,7 +483,6 @@ function exportSheet() {
   box.append(row);
   if (!ok) box.append(el('p', 'locked', LOCKED));
 }
-const pct = (v) => Math.round(v * 100) + '%';
 const slug = () => (doc.name || 'ek-ungli-model').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ek-ungli-model';
 const fileName = (ext, text) => slug() + '-' + fnv(text).padStart(6, '0').slice(-6) + ext;   // a name and a hash of the content, never a date
 function save(text, name, type) { const a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
@@ -516,13 +524,13 @@ function saveModel() { const t = JSON.stringify(modelObject()); save(t, fileName
 // The code: model.js as it runs here, the model, and one function. In a browser or in Node, nothing to install.
 function moduleText() {
   const m = modelObject();
-  return `// ${m.name}: an NSMnum made in ek-ungli ${VERSION} (https://ek-ungli.syntax.prayasabhinav.net/).
+  return `// ${m.name}: an NSMnum made in ek-ungli ${VERSION} (https://ek-ungli.koher.app/).
 // answer(text) gives one of MODEL.answers (${m.answers.join(', ')}), or null for none, which code reads as don't know.
 // For two sentences, answer(first, second). Runs in a browser or in Node, with nothing to install.
 ${MODELJS}
 export const MODEL = ${JSON.stringify(m)};
 export function answer(text, second) {
-  const p = place(MODEL.head, features(MODEL.blocks.reads, second == null ? String(text) : text + '\\n' + second, MODEL.blocks['starts from']));
+  const p = place(MODEL.head, features(MODEL.blocks.reads, second == null ? String(text) : text + '\\n' + second, MODEL.blocks['starts from'], MODEL.head.marks));
   return p < MODEL.answers.length ? MODEL.answers[p] : null;
 }
 `;
@@ -552,12 +560,12 @@ ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sente
 <button id="go" type="button">Answer</button>
 <p id="out" aria-live="polite"></p>
 </div>
-<p class="small">Made in ek-ungli ${VERSION}, https://ek-ungli.syntax.prayasabhinav.net/</p>
+<p class="small">Made in ek-ungli ${VERSION}, https://ek-ungli.koher.app/</p>
 </main>
 <script type="module">
 ${moduleText().replace(/<\/script/gi, '<\\/script')}
 const b = document.getElementById('b');
-document.getElementById('go').onclick = async () => { const a = document.getElementById('a'), r = a.type === 'file' ? (a.files[0] ? answer(await (MODEL.blocks['starts from'] === 'a frozen image encoder' ? (await import('https://ek-ungli.syntax.prayasabhinav.net/encoder/encoder.js')).encodedPicture : MODEL.blocks.reads === 'a second of sound' ? soundOf : pictureOf)(a.files[0])) : undefined) : answer(a.value, b ? b.value : undefined); if (r !== undefined) document.getElementById('out').textContent = r === null ? 'none: don’t know' : r; };
+document.getElementById('go').onclick = async () => { const a = document.getElementById('a'), r = a.type === 'file' ? (a.files[0] ? answer(await (MODEL.blocks['starts from'] === 'a frozen image encoder' ? (await import('https://ek-ungli.koher.app/encoder/encoder.js')).encodedPicture : isSoundRead(MODEL.blocks.reads) ? soundOf : pictureOf)(a.files[0])) : undefined) : answer(a.value, b ? b.value : undefined); if (r !== undefined) document.getElementById('out').textContent = r === null ? 'none: don’t know' : r; };
 </script>
 </body></html>
 `;
@@ -568,7 +576,7 @@ function showTry() {
   dialog((box) => {
     const keyed = new Set(keysNow().map((k) => k.id)), fresh = items().filter((i) => !keyed.has(i.id)), list = fresh.length ? fresh : items();
     const blankHead = untrainedHead(DIMS, K()), names = [...kinds(), 'none'];
-    const rows = list.map((i) => { const x = feat(i.text); return { text: i.text, before: place(blankHead, x), after: place(doc.model.head, x) }; });
+    const rows = list.map((i) => { const x = feat(i.text, doc.model.head.marks); return { text: i.text, before: place(blankHead, x), after: place(doc.model.head, x) }; });
     const differ = rows.filter((r) => r.before !== r.after).length;
     box.append(el('h2', null, 'Untrained and trained'), el('p', null, (fresh.length ? 'The ' + units(rows.length) + ' of your texts you have not keyed' : 'Every item of your texts is keyed, so these are the keyed ones') + ', answered by the same model twice: once untrained, once trained on your keys.'));
     box.append(el('p', 'count-paper', 'They give different answers for ' + differ + ' of ' + rows.length + '.'));
@@ -609,7 +617,7 @@ function reading() {
   if (gives.length) r.append(el('p', 'gives', gives.join(' ') + ' Code checks every answer and decides what follows; none counts as don’t know.'));
   const odd = (doc.slots.does === 'matches' && doc.slots['answers with'] && doc.slots['answers with'] !== 'an item') ? '“matches” answers with an item from a list written in advance; the slots say otherwise.'
     : (doc.slots.does === 'sorts' && doc.slots['answers with'] === 'an item') ? '“sorts” answers with a kind, or yes or no; “an item” goes with “matches”.'
-    : (doc.slots.does === 'spots' && doc.slots.reads && !isSound()) ? '“spots” hears words or sounds recorded in advance; it goes with “a second of sound”.' : null;
+    : (() => { const [k, v] = Object.entries(doc.slots).find(([k, v]) => k !== 'reads' && v && !fitsRead(block(k, v))) || []; return v ? '“' + v + '” does not go with “' + doc.slots.reads + '”. Drag another block onto “' + k + '”.' : null; })();
   if (odd) r.append(el('p', 'warn', odd));
   r.append(el('h3', null, 'What it starts from'), el('p', null, fromEncoder() ? 'A frozen image encoder, DINOv2-small (Meta, Apache-2.0), trained by Meta on images only. It turns each image into 384 numbers, and your model learns one weight for each number and each answer, from your keys. The encoder is not changed.' : 'Nothing: no trained model is under it. Each ' + unit() + ' becomes ' + DIMS.toLocaleString('en-GB') + ' counts of ' + (isSound() ? 'how loud each band of pitch is in each eighth of its loudest second, which band is loudest as the second goes by, and how much of it has sound' : isImage() ? 'the brightness, colour and edges in each part of a small copy of the image' : doc.slots.reads === 'codes' ? 'the code and each of its beginnings' : NOT_TEXT.includes(doc.slots.reads) ? 'how big each number is, how each changes from the one before, and how the last compares with the rest' : 'its words, its pairs of neighbouring words and the three-letter pieces inside its words') + ', and the model learns one weight for each count and each answer, from your keys alone. It writes nothing; it only gives an answer from the list.'));
   r.append(el('h3', null, 'How it is tested'), el('p', null, 'On your own keys, given blind: ' + FOLDS + ' rounds, each keeping a fifth of your keys out of training and asking the model about them. It is compared with always giving your commonest key, and with the same model untrained.'));
@@ -641,7 +649,7 @@ function close() {
   if (keyed && keysNow().length !== trainedCount && keysNow().length >= GATE.minKeys) retrain();   // closing the sheet checks the keys not yet checked
 }
 function load(d) { doc = upgrade(d); $('name').value = doc.name; $('about').value = doc.about; draw(); resetKeying(); }
-function draw() { slots(); kindsSheet(); textsSheet(); keysSheet(); testerSheet(); exportSheet(); reading(); }
+function draw() { blocks(); slots(); kindsSheet(); textsSheet(); keysSheet(); testerSheet(); exportSheet(); reading(); }
 
 // The build keeps only the records of built and public NSMnum. One opens here only if this page can train it, which is when
 // every element in its record is a block here (his words, 3 December 2026: "if exemplars cannot be trained in ek-ungli do not put open button").
@@ -672,7 +680,7 @@ function showExemplars() {
 // Demo models have their own section, apart from Exemplars (his words, 3 December 2026: "do no put demo models in exemplars - make demo models section").
 function showDemos() {
   dialog((box) => {
-    box.append(el('h2', null, 'Demo models'), el('p', null, 'Models made to show the tool. Each opens whole, with its texts or pictures and its keys, so you can look at the keys, train it and test it. Their texts and keys were made for this, some written and some made by code: never train a real model on them.'));
+    box.append(el('h2', null, 'Demo models'), el('p', null, 'Models made to show the tool. Each opens whole, with its texts, pictures or sounds and its keys, so you can look at the keys, train it and test it. One, of real recordings, opens without keys for you to key. Their texts and keys were made for this, some written and some made by code: never train a real model on them.'));
     const list = el('div', 'list'); for (const d of DEMOS) list.append(entry(d.name, d.about, () => openDemo(d)));
     box.append(list);
   });
@@ -698,7 +706,7 @@ const HOW = [
   [PLATE('<text x="20" y="38" font-family="Kalam,cursive" font-size="16" fill="#efeee6">1 rain</text><text x="20" y="60" font-family="Kalam,cursive" font-size="16" fill="#efeee6">2 exam</text><text x="20" y="80" font-family="Kalam,cursive" font-size="12" fill="#8e9a94">0 none</text>'), 'Name its answers. Every answer can also be none, which code reads as don’t know.'],
   [PLATE('<path d="M24 24h100M24 38h86M24 52h96M24 66h60" stroke="#b8c0ba" stroke-width="3" stroke-linecap="round"/>'), 'Bring your own texts. They are cut into what the model reads, and they stay in this browser.'],
   [PLATE('<path d="M30 22v44M40 22v44M50 22v44M60 22v44" stroke="#efeee6" stroke-width="3" stroke-linecap="round"/><path d="M24 58L68 28" stroke="#e6cf4e" stroke-width="3" stroke-linecap="round"/><path d="M90 22v44M100 22v44" stroke="#8e9a94" stroke-width="2" stroke-dasharray="3 4"/>'), 'Key items one at a time on a blind sheet, by pressing an answer. The model is trained here on your keys alone, and checked on keys it was not trained on.'],
-  [PLATE('<rect x="22" y="28" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="28" width="80" height="10" rx="5" fill="#e6cf4e"/><rect x="22" y="48" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="48" width="38" height="10" rx="5" fill="#b8c0ba"/>'), 'Once it agrees with your keys clearly more than chance, download it: a model file, a page that runs it, or code.'],
+  [PLATE('<rect x="22" y="28" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="28" width="80" height="10" rx="5" fill="#e6cf4e"/><rect x="22" y="48" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="48" width="38" height="10" rx="5" fill="#b8c0ba"/>'), 'Once it is at least 20 points above always giving your commonest key, and above the same model untrained, on keys it was not trained on, download it: a model file, a page that runs it, or code.'],
 ];
 // Help: the whole guide (help/help.md, made into HTML at build time), with its contents at the top; #help opens it (the class
 // area links here). His words, 1 December 2026: "make detailed help menu and help content for taali and ek-ungli".
@@ -730,6 +738,7 @@ function showHow() {
 $('name').oninput = () => { doc.name = $('name').value; keep(); };
 $('about').oninput = () => { doc.about = $('about').value; keep(); };
 $('howBtn').onclick = showHow;
+$('behindBtn').onclick = () => { const open = $('behind').hidden; $('behind').hidden = !open; $('behindBtn').setAttribute('aria-expanded', String(open)); };   // Koher's architecture-visibility pattern, behind the page (8 December 2026)
 $('exemplarsBtn').onclick = showExemplars;
 $('demosBtn').onclick = showDemos;
 $('modelsBtn').onclick = showModels;
@@ -752,7 +761,6 @@ document.addEventListener('keydown', (e) => {
   [...$('sheet').querySelectorAll('[data-press]')].find((b) => b.dataset.press === e.key.toLowerCase())?.click();
 });
 
-blocks();
 const start = MODELS.find((m) => !needs(m).length && '#' + m.slug === location.hash);
 if (start) openRecord(start);
 else load(read()[0] || blank());

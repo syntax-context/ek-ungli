@@ -2,7 +2,7 @@
 
 ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model. It reads text (a sentence, two sentences or a passage) or something that is not text: a row of numbers, a window of sensor readings, codes, an image such as a photograph or a diagram, or a second of sound such as a spoken word. It answers with one of a few answers you name, or with none, which code reads as *don't know*. It never writes text. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it passes the gate in step 5, which checks it against keys it was not trained on.
 
-This guide goes through the page in the order you use it. It is the page's **Help** menu, and it can be downloaded as a designed PDF with pictures of every part: https://ek-ungli.syntax.prayasabhinav.net/ek-ungli-help.pdf
+This guide goes through the page in the order you use it. It is the page's **Help** menu, and it can be downloaded as a designed PDF with pictures of every part: https://ek-ungli.koher.app/ek-ungli-help.pdf
 
 ## The screen
 
@@ -22,14 +22,16 @@ Six slots must be filled, and one of them is already filled for you: **learns fr
 
 | Slot | What it decides | Its blocks |
 |---|---|---|
-| does | the one thing the model does | sorts, matches, spots |
-| reads | what goes into the model each time it answers | a sentence, two sentences, a passage, numbers, a window of sensor readings, codes, an image, a second of sound |
+| does | the one thing the model does | sorts, matches; for sound, spots and tells sounds apart |
+| reads | what goes into the model each time it answers | a sentence, two sentences, a passage, numbers, a window of sensor readings, codes, an image, a spoken word, a short sound, a second of sound |
 | answers with | what comes out | a kind, yes or no, an item |
 | starts from | the trained model it begins from | nothing; for an image, also a frozen image encoder |
 | learns from | where its right answers come from | your own keys (fixed) |
-| runs on | where it answers once trained | a phone's browser, a small server |
-| data comes from | where your texts come from (optional) | texts people wrote, your own writing |
+| runs on | where it answers once trained | a phone's browser, a small server, a Raspberry Pi 5 |
+| data comes from | where your examples come from (optional) | texts people wrote, your own writing, rows code made from templates; for sound, recordings made for it, sounds people published, sounds code made |
 | how many | how many examples (optional) | a few dozen, a few hundred, a few thousand |
+
+The blocks follow **reads**. Once a reads block is on the slate, the other groups show only the blocks that go with it: a sound model is offered *spots* and *tells sounds apart*, not *sorts*. If a block already on the slate does not go with the reads block, the reading says so.
 
 Every block has a **?**. It opens what the block means, in the syntax's own words, with a drawing in chalk. The **?** never places the block.
 
@@ -53,7 +55,7 @@ ek-ungli keeps up to 3,000 items. **Clear texts** removes the texts and keeps yo
 
 Keep the items you will test the model on out of ek-ungli altogether. Anything added here can be keyed and trained on.
 
-A model that reads **a second of sound** takes one second of sound at a time instead of a text. Press **Add sounds**, then **Record a second** and say the word or make the sound; press again for the next one. You can also open sound files. Of each recording, ek-ungli keeps the loudest second, in one channel at 8,000 samples a second, and that second is all the model hears. Record each word many times. If more than one person will use the model, record more than one voice. A sound model starts from nothing, which means it is not built on any earlier trained model and learns only from your keys. It counts how loud each of sixteen bands of pitch is in each eighth of the second, which band is loudest as the second goes by, and how much of the second has sound in it. I have measured it only on sounds made by code and on three words said by computer voices, not yet on a person at a microphone.
+A sound model takes one second of sound at a time instead of a text. Three reads blocks hear. With **a spoken word** or **a short sound**, press **Add sounds**, then **Record a second** and say the word or make the sound; press again for the next one. You can also open sound files. Of each recording, ek-ungli keeps the loudest second, in one channel at 8,000 samples a second, and that second is all the model hears. With **a second of sound** the model listens to running sound: **Record ten seconds** of the place it will listen in, or open a longer file, and ek-ungli keeps every second as its own item, the quiet seconds too, so you can key them *none*. Record each word many times. If more than one person will use the model, record more than one voice. A sound model starts from nothing, which means it is not built on any earlier trained model and learns only from your keys. It counts how loud each of sixteen bands of pitch is in each eighth of the second, which band is loudest as the second goes by, and how much of the second has sound in it. I have measured it only on sounds made by code and on three words said by computer voices, not yet on a person at a microphone.
 
 ## 4. Key items
 
@@ -78,7 +80,12 @@ The model **passes** when all of these hold:
 - at least 30 keys;
 - at least 5 keys for each answer;
 - your model's bar at least 20 points above the commonest key's;
-- and at least 20 points above the untrained model's.
+- at least 20 points above the untrained model's;
+- and, where some of your keys are none, at least 20 points above the commonest of the other answers on the keys that are not none. The slate gives both figures under the bars. A model can get every easy none right and guess the rest, and this is what catches it.
+
+Passing is not proof. With only 30 keys, a few models in a hundred that have learnt nothing still pass by luck, so key more than 30 when the answer matters.
+
+A model that passed before 26 December 2026 passed an easier check. It stays as it was, and **Train** checks it by this one.
 
 When it passes, the slate says **Passed** in yellow, and the downloads open. When it does not, the verdict says what is short: more keys, more keys for one answer, or not enough agreement. If the agreement is short, key more items, and key alike items alike. Some tasks never pass: the model counts words, word pairs and pieces of words, and a task whose answer is not in the words, such as whether an answer answers its question, cannot be learnt from them.
 
@@ -123,7 +130,7 @@ When you share a model, say what it answers, what it was trained on, and its thr
 
 ## 10. Run a model
 
-**Run a model** is ek-ungli's runner, at https://ek-ungli.syntax.prayasabhinav.net/run.html, and in the header of every page. It opens a model someone made and runs it, with no laying out and no keys: the place to send a friend, and the place to run your own test items all at once.
+**Run a model** is ek-ungli's runner, at https://ek-ungli.koher.app/run.html, and in the header of every page. It opens a model someone made and runs it, with no laying out and no keys: the place to send a friend, and the place to run your own test items all at once.
 
 1. Drop the file onto the page, or press **Open a model** and choose it. It takes any file ek-ungli gives: the model file (`.nsmnum.json`), the page (`.html`), the code (`.js`), or a Save file whose model has passed.
 2. It shows the model's name, what it reads, its answers, and its three figures from the slate, so whoever runs it knows how far to trust it.
@@ -148,7 +155,7 @@ File names come from the model's name and a short code from its contents.
 
 **Exemplars** lists the NSMnum I have built and made public. A model opens here only if this page can train it, laid out with this page's blocks. For the others, the list names what each needs that this page cannot train. Their keys and texts stay with them: you key your own.
 
-**Demo models** lists models made to show the tool, at least one for each block that a demo made by code can show. A demo opens whole, with its texts or pictures and its keys, so you can look at the keys, train it and test it. Their texts and keys were made for this, some written and some made by code, so never train a real model on them.
+**Demo models** lists models made to show the tool, at least one for each block that a demo made by code can show. A demo opens whole, with its texts, pictures or sounds and its keys, so you can look at the keys, train it and test it. One demo, of real recordings from the Internet Archive, opens without keys, for you to key by ear. Their texts and keys were made for this, some written and some made by code, so never train a real model on them.
 
 The **reading** on the right says what your model starts from and how it is tested. It names the NSMnum I have already built that come nearest to yours by the blocks you chose, with what each was measured to do, and lists any lessons from their records that bear on your choices.
 

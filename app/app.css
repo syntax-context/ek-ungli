@@ -233,3 +233,34 @@ header nav .navlink:hover { border-color: var(--chalk); background: var(--slate-
 .btn.sound { display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; background: var(--slate); color: var(--chalk); border-color: transparent; }
 .btn.sound canvas { display: block; border-radius: 4px; }
 canvas.pic { image-rendering: pixelated; border-radius: 6px; box-shadow: 0 0 0 1px rgba(239,238,230,.35); vertical-align: middle; }
+
+/* Koher's logo and its architecture-visibility pattern (8 December 2026: ek-ungli is Koher's). The logo is Koher's fixed mark, inlined verbatim by build.py and only sized here. Behind the page is the other side of the slate, turned over: three panes in chalk, the wooden frame between them as the seam, so the layers are held apart by a change of material. It opens beside the slate it is the other side of, from a button at the end of the lede; the logo sits in the footer, where the page says who makes it. */
+.koher { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; margin-right: 10px; color: var(--chalk); text-decoration: none; }
+footer .koher { margin: -4px 12px -4px 0; }
+.koher svg { width: 32px; height: 32px; display: block; }
+.koher span { font-size: 13px; }
+.koher:hover span { text-decoration: underline; }
+.behind-btn { background: none; border: 1px dashed var(--line); color: var(--ink); border-radius: 999px; padding: 1px 11px; margin-left: 4px; cursor: pointer; font-size: 13.5px; white-space: nowrap; }
+.behind-btn::after { content: " ↓"; }
+.behind-btn:hover { border-color: var(--ink); background: var(--paper-2); }
+.behind-btn[aria-expanded="true"] { border-style: solid; border-color: var(--slate); background: var(--slate); color: var(--chalk); }
+.behind-btn[aria-expanded="true"]::after { content: " ↑"; }
+
+.behind { margin: 0 0 22px; background: var(--slate); color: var(--chalk); border: 9px solid #4a3b2c; border-radius: 12px; padding: 18px 20px 20px; transform-origin: 50% 0; animation: turn .5s cubic-bezier(.3, .7, .2, 1); }
+.behind h2 { font-size: 25px; font-weight: 400; }
+.behind .sub { color: var(--chalk-dim); font-size: 14.5px; margin: 4px 0 14px; max-width: 80ch; }
+.tiers { list-style: none; margin: 0 -20px -20px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; background: #4a3b2c; border-top: 9px solid #4a3b2c; }
+.tier { background: var(--slate); padding: 14px 20px 18px; background-image: radial-gradient(90% 70% at 30% 20%, rgba(255,255,255,.04), transparent 60%); }
+.tier .mk { display: block; width: 64px; height: 40px; margin-bottom: 6px; }
+.tier h3 { font-size: 20px; color: var(--chalk); }
+.tier p { margin: 6px 0 0; font-size: 14.5px; }
+.tier .here { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--dust); color: var(--chalk-dim); font-size: 13.5px; }
+.tier .here b { font: 700 14px var(--hand); color: var(--yellow); margin-right: 6px; }
+@keyframes turn { from { transform: perspective(1400px) rotateX(-80deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .behind { animation: none; } }
+@media (max-width: 720px) {
+  .behind { border-width: 6px; padding: 14px; }
+  .tiers { grid-template-columns: 1fr; margin: 0 -14px -14px; gap: 6px; border-top-width: 6px; }
+  .tier { padding: 12px 14px 14px; }
+}
+.koher svg > rect:first-child { fill: transparent; }      /* the logo's own square takes the ground it sits on (his words, 8 December 2026: "make bg match"); the braid and the wordmark are unchanged */

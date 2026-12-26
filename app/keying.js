@@ -11,6 +11,7 @@ export const GATE = {
   minPerKind: 5,        // keys for each kind in the list
   overMajority: 0.2,    // held-out agreement must beat always answering the most common key by this much (20 points)
   overUntrained: 0.2,   // and beat an untrained head by this much
+  // On the keys that are not none, it must also beat the commonest of them by overMajority (decide(), from 0.4.6).
 };
 export const FOLDS = 5;                         // agreement is measured on keys held out of training, 5-fold
 const EPOCHS = 300, RATE = 0.05, L2 = 1e-3;     // fixed, so the same keys give the same weights and the same scores
@@ -37,7 +38,10 @@ export function decide(counts, scores) {
   const enoughKeys = moreKeys === 0, enoughPerKind = needPerKind.every((n) => n === 0);
   const beats = (baseline, margin) => Boolean(scores) && scores.trained - baseline >= margin - 1e-9;   // the epsilon lets exactly 20 points pass
   const overMajority = beats(scores?.majority, GATE.overMajority), overUntrained = beats(scores?.untrained, GATE.overUntrained);
-  return { passed: enoughKeys && enoughPerKind && overMajority && overUntrained, enoughKeys, enoughPerKind, moreKeys, needPerKind, overMajority, overUntrained };
+  // A model can get every easy none right and guess among the answers, and its total hides that. scores.named is missing on models
+  // measured before 0.4.6, and null where there is one answer or no none, since then there is nothing more to ask.
+  const named = scores?.named, overNamed = !named || named.trained - named.majority >= GATE.overMajority - 1e-9;
+  return { passed: enoughKeys && enoughPerKind && overMajority && overUntrained && overNamed, enoughKeys, enoughPerKind, moreKeys, needPerKind, overMajority, overUntrained, overNamed };
 }
 
 // ---- the head: one weight for each place of the list and each answer, trained by softmax regression ----
@@ -82,11 +86,13 @@ export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async
   const rows = keys.map((k) => ({ x: featuresOf(k), y: placeOf(k, kinds) }));
   const next = seeded(FOLD_SEED), order = rows.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  let trained = 0, majority = 0;
+  let trained = 0, majority = 0, namedRight = 0;
   for (let f = 0; f < FOLDS; f++) {
     const held = order.filter((_, n) => n % FOLDS === f).map((i) => rows[i]), rest = order.filter((_, n) => n % FOLDS !== f).map((i) => rows[i]);
     const head = trainHead(rest, dims, kinds);
-    trained += held.filter((r) => place(head, r.x) === r.y).length;
+    const right = held.filter((r) => place(head, r.x) === r.y);
+    trained += right.length;
+    namedRight += right.filter((r) => r.y !== kinds).length;
     const tally = Array(kinds + 1).fill(0);
     for (const r of rest) tally[r.y]++;
     majority += held.filter((r) => r.y === tally.indexOf(Math.max(...tally))).length;
@@ -95,7 +101,11 @@ export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async
   const blank = untrainedHead(dims, kinds);
   const untrained = rows.filter((r) => place(blank, r.x) === r.y).length;
   const head = trainHead(rows, dims, kinds);
-  const scores = { trained: trained / rows.length, majority: majority / rows.length, untrained: untrained / rows.length, folds: FOLDS, keys: rows.length };
+  // The commonest key among those kept in is, when the answers are nearly even, the rarer one among those held out, so its score came
+  // out far below its share and guessing beat it. It never counts for less than the commonest key's share of all the keys (0.4.6).
+  const most = Math.max(...counts.perKind), nameds = rows.length - counts.none;
+  const named = kinds > 1 && counts.none ? { trained: namedRight / nameds, majority: most / nameds, keys: nameds } : null;
+  const scores = { trained: trained / rows.length, majority: Math.max(majority, most, counts.none) / rows.length, named, untrained: untrained / rows.length, folds: FOLDS, keys: rows.length };
   return { keys, counts, scores, gate: decide(counts, scores), head };
 }
 
