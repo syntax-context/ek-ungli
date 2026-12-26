@@ -264,3 +264,17 @@ footer .koher { margin: -4px 12px -4px 0; }
   .tier { padding: 12px 14px 14px; }
 }
 .koher svg > rect:first-child { fill: transparent; }      /* the logo's own square takes the ground it sits on (his words, 8 December 2026: "make bg match"); the braid and the wordmark are unchanged */
+
+/* the jobs beyond one answer from a list (0.5.0): two side by side, words to mark, answers that stay pressed, and orders */
+.kind.ask { padding: 5px 12px; } .kind.ask input { field-sizing: content; min-width: 14ch; max-width: 60vw; }
+.item.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.item.two .side { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; background: var(--slate); border-color: var(--dust); }
+.item.two small { display: block; font: 400 13px var(--text); color: var(--chalk-dim); }
+.word { border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; color: inherit; padding: 2px 1px; border-radius: 3px; cursor: pointer; }
+.word:hover { border-bottom-color: var(--line); }
+.word.on { background: var(--yellow); color: var(--ink); border-bottom-color: var(--ink); }
+.presses .btn.on, .presses .btn.on small { background: var(--yellow); border-color: var(--ink); color: var(--ink); }
+.keyrow.pressed { grid-template-columns: 1fr 150px auto auto; } .keyrow.pressed div div + div { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); }
+.answers.orders ol { margin: 6px 0 0; padding-left: 22px; } .answers.orders li { font-size: 15px; margin-bottom: 5px; } .answers.orders li small { display: inline; margin-left: 8px; color: var(--chalk-dim); }
+.answers.orders small { color: var(--chalk-dim); }
+@media (max-width: 640px) { .item.two { grid-template-columns: 1fr; } .keyrow.pressed { grid-template-columns: 1fr; } }

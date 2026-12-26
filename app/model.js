@@ -9,18 +9,20 @@ export const DIMS = 4096;   // the length of the list of counts
 const fnv = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0; return h; };
 // Until 0.4.5 a word was letters and digits only, which cut every vowel sign, virama and nasal mark out of the Indian scripts (पानी was
 // read as प and न). A head trained since then carries marks: true and reads whole words, joiners included; a head without it was
-// trained on the cut words, so it goes on reading them and its answers never change.
+// trained on the cut words, so it goes on reading them and its answers never change. From 0.5.0 a head carries marks: 'whole': it also
+// reads the whole text where the earlier ones read its first two lines, and the two invisible joiners no longer make two words of one.
 const CUT = /[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu;
 const WHOLE = /[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200c\u200d]*(?:['’]\p{L}[\p{L}\p{M}\u200c\u200d]*)?/gu;
-export const words = (text, marks) => text.toLowerCase().normalize('NFKC').match(marks ? WHOLE : CUT) || [];
+export const words = (text, marks) => (marks === 'whole' ? text.replace(/[\u200c\u200d]/g, '') : text).toLowerCase().normalize('NFKC').match(marks ? WHOLE : CUT) || [];
 
 // Starting from nothing: each word, each pair of neighbouring words and each three letters inside a word is counted into one
 // of DIMS places, chosen by a hash, with a sign from the same hash. The second of two sentences is counted apart from the first.
 // The list is scaled to length one. Returned sparse: the places used and their values.
-export function hashed(text, marks) {
+export function hashed(text, marks, two) {
   const counts = new Map();
   const add = (f) => { const h = fnv(f), i = h % DIMS; counts.set(i, (counts.get(i) || 0) + (h >>> 31 ? -1 : 1)); };
-  text.split('\n').slice(0, 2).forEach((part, n) => {
+  const cut = text.indexOf('\n'), parts = marks !== 'whole' ? text.split('\n').slice(0, 2) : two && cut >= 0 ? [text.slice(0, cut), text.slice(cut + 1)] : [text];
+  parts.forEach((part, n) => {
     const w = words(part, marks), p = n ? '2' : '';
     w.forEach((x, i) => {
       add(p + 'w ' + x);
@@ -48,7 +50,7 @@ export function features(reads, input, starts, marks) {
   if (reads === 'codes') return counted(codeFeatures(String(input)));
   if (reads === 'an image') return starts === ENCODER ? encoded(String(input)) : counted(imageFeatures(String(input)));
   if (SOUND.has(reads)) return counted(soundFeatures(String(input)));
-  return hashed(String(input), marks);
+  return hashed(String(input), marks, reads === 'two sentences');
 }
 function counted(feats) {   // as hashed() counts: a place by hash, a sign from the same hash, scaled to length one
   const counts = new Map();
@@ -213,4 +215,74 @@ export const scores = (head, x) => head.weights.map((row, c) => x.idx.reduce((s,
 export function place(head, x) {
   const s = scores(head, x);
   return s.indexOf(Math.max(...s));
+}
+
+
+// ---------- the five jobs ----------
+// What a model does with its scores (his words, 26 December 2026: "sorting is not the only potential of nsmnum models - look at likhlike
+// models", "ranking needs to be seen as nsmnum work"). Each is the same head on the same counts; what a row is, and what code does with
+// the numbers, is what differs. The model never writes: it gives a number, and code turns numbers into one of these.
+//   one      one answer from a list (sorts, matches, spots)
+//   several  every answer that fits, or none: one row of weights an answer, kept when its number is above zero
+//   span     which words of the text answer: a number a word, and the run of words with the highest total, or none
+//   rank     a number for the whole item, learnt from which of two comes first; code sorts by it
+//   gap      which word from a list goes in the gap, from the words on each side of it
+export const jobOf = (slots) => (slots.does === 'ranks' ? 'rank' : slots.does === 'points' ? 'span' : slots.does === 'fills a gap' ? 'gap' : slots['answers with'] === 'several kinds' ? 'several' : 'one');
+export const GAP = '____';
+export const tokens = (text) => String(text).trim().split(/\s+/).filter(Boolean);
+
+// The words on each side of the gap, each with how far it stands from it: likhlike reads a place for an article this way, by its
+// neighbours, because there the words nearby decide and their order matters.
+export function gapFeatures(text) {
+  const [before, after = ''] = String(text).split(GAP), L = words(before, 'whole').reverse(), R = words(after, 'whole'), f = [];
+  for (let i = 0; i < 4; i++) f.push(`l${i} ${L[i] ?? '^'}`, `r${i} ${R[i] ?? '$'}`);
+  f.push(`l10 ${L[1] ?? '^'} ${L[0] ?? '^'}`, `r01 ${R[0] ?? '$'} ${R[1] ?? '$'}`, `lr ${L[0] ?? '^'} ${R[0] ?? '$'}`);
+  if (R[0]) { f.push('rb ' + R[0].slice(0, 1), 'rb ' + R[0].slice(0, 2), 're ' + R[0].slice(-3), 're ' + R[0].slice(-2)); }
+  if (L[0]) f.push('le ' + L[0].slice(-3));
+  for (const w of [...L.slice(0, 12), ...R.slice(0, 12)]) f.push('near ' + w);
+  return counted(f);
+}
+// One row for each word of a text: the word, its neighbours and the pieces inside it.
+export function wordRows(text) {
+  const ws = tokens(text).map((t) => words(t, 'whole').join(' ') || t);
+  const at = (i) => ws[i] ?? (i < 0 ? '^' : '$');
+  return ws.map((w, i) => {
+    const f = ['w ' + w, 'w ' + w, 'a ' + at(i - 1), 'b ' + at(i - 2), 'c ' + at(i + 1), 'd ' + at(i + 2), `aw ${at(i - 1)} ${w}`, `wc ${w} ${at(i + 1)}`];
+    if (/\p{N}/u.test(w)) f.push('number', 'number');
+    if (/\p{N}/u.test(at(i - 1))) f.push('after a number');
+    if (/\p{N}/u.test(at(i + 1))) f.push('before a number');
+    if (i === 0) f.push('first');
+    const p = '<' + w + '>'; for (let j = 0; j + 3 <= p.length; j++) f.push('t ' + p.slice(j, j + 3));
+    return counted(f);
+  });
+}
+// The run of words with the highest total of numbers; none where no total is above zero.
+export function bestRun(v) {
+  let best = 0, run = 0, from = 0, out = null;
+  v.forEach((x, i) => { if (run <= 0) { run = 0; from = i; } run += x; if (run > best) { best = run; out = [from, i]; } });
+  return out;
+}
+export const chances = (s) => { const top = Math.max(...s), e = s.map((v) => Math.exp(v - top)), sum = e.reduce((a, v) => a + v, 0); return e.map((v) => v / sum); };
+
+// What a model answers, one shape for every job, and the only place an answer is made: the page, the runner and every download call it.
+//   one, gap   { place, unsure }   place is an answer's place, or the number of answers for none; unsure when no answer stands clear of
+//                                  the rest, by the line kept with the head. The place is then only its best guess.
+//   several    { places }          the places that fit; empty is none
+//   span       { run }             [first word, last word], or null for none
+//   rank       { number }          higher comes first
+export function answerOf(job, head, reads, input, starts) {
+  if (job === 'span') return { run: bestRun(wordRows(input).map((x) => scores(head, x)[0])) };
+  const x = job === 'gap' ? gapFeatures(input) : features(reads, input, starts, head.marks), s = scores(head, x);
+  if (job === 'rank') return { number: s[0] };
+  if (job === 'several') return { places: s.flatMap((v, i) => (v > 0 ? [i] : [])) };
+  const at = s.indexOf(Math.max(...s));
+  return { place: at, unsure: head.line > 0 && chances(s)[at] < head.line };
+}
+// The answer in words, the same on the page, in the runner and in what is downloaded. For a span, the words of the text itself.
+export function inWords(job, answers, input, a) {
+  if (job === 'rank') return a.number.toFixed(2);
+  if (job === 'span') return a.run ? tokens(input).slice(a.run[0], a.run[1] + 1).join(' ') : 'none: not in this text';
+  if (job === 'several') return a.places.length ? a.places.map((p) => answers[p]).join(' + ') : 'none of them';
+  const name = answers[a.place] ?? 'none';
+  return a.unsure ? 'unsure (nearest: ' + name + ')' : a.place < answers.length ? name : 'none: don’t know';
 }

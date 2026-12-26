@@ -45,7 +45,7 @@
     }))
     place(dx: 26mm, dy: 196mm, tally(13, h: 13mm, gap: 2.4mm))
     place(dx: 26mm, dy: 236mm, block(width: 150mm, text(font: "Hind Vadodara", size: 10.5pt, fill: chalkdim, {
-      text(fill: chalk, weight: 600)[ek-ungli.syntax.prayasabhinav.net]; linebreak()
+      text(fill: chalk, weight: 600)[ek-ungli.koher.app]; linebreak()
       date; if version != none { h(3mm); [version #version] }; linebreak()
       [Prayas Abhinav · SYNTAX · CC BY 4.0]
     })))

@@ -4,7 +4,7 @@
 
 // The gate, with taali's numbers (AgentJS/taali/app/keying.js, 30 November 2026), which are a proposal for Prayas to set.
 // Change them here and nowhere else.
-import { place } from './model.js';
+import { place, scores as numbers, bestRun, chances } from './model.js';
 
 export const GATE = {
   minKeys: 30,          // keys in all
@@ -12,22 +12,34 @@ export const GATE = {
   overMajority: 0.2,    // held-out agreement must beat always answering the most common key by this much (20 points)
   overUntrained: 0.2,   // and beat an untrained head by this much
   // On the keys that are not none, it must also beat the commonest of them by overMajority (decide(), from 0.4.6).
+  minSources: 5,        // with keys from this many texts or more, whole texts are kept out together (from 0.5.0)
+  sure: 0.9,            // a model says unsure where that brings the answers it does give to 9 right in 10,
+  answers: 0.5,         // as long as it still answers at least half
 };
 export const FOLDS = 5;                         // agreement is measured on keys held out of training, 5-fold
 const EPOCHS = 300, RATE = 0.05, L2 = 1e-3;     // fixed, so the same keys give the same weights and the same scores
 const FOLD_SEED = 11, UNTRAINED_SEED = 1;
 
-// ---- keys: {id, key, text}; key 1 to n is a kind's place counted from 1, 0 is none ----
+// ---- keys: {id, key, text, from}; from is the text the item was cut from ----
+// The key is, by job: one and gap, a kind's place counted from 1, 0 for none; several, the list of places, empty for none; span, the
+// first and last word counted from 0, or 0 for none; rank, 1 or 2 for which comes first, 0 for no telling (text is the two, a gap between).
+const place1 = (v, kinds) => Number.isInteger(v) && v >= 1 && v <= kinds;
+const VALID = {
+  one: (v, kinds) => v === 0 || place1(v, kinds), gap: (v, kinds) => v === 0 || place1(v, kinds), rank: (v) => v === 0 || place1(v, 2),
+  several: (v, kinds) => Array.isArray(v) && v.every((x) => place1(x, kinds)),
+  span: (v) => v === 0 || (Array.isArray(v) && v.length === 2 && v.every(Number.isInteger) && v[0] >= 0 && v[1] >= v[0]),
+};
 // The latest key for an item wins. Anything outside the list is left out, never guessed.
-export function latestKeys(list = [], kinds) {
+export function latestKeys(list = [], kinds, job = 'one') {
   const latest = new Map();
-  for (const k of list) if (k && typeof k.id === 'string' && typeof k.text === 'string' && Number.isInteger(k.key) && k.key >= 0 && k.key <= kinds) { latest.delete(k.id); latest.set(k.id, k); }
+  for (const k of list) if (k && typeof k.id === 'string' && typeof k.text === 'string' && VALID[job](k.key, kinds)) { latest.delete(k.id); latest.set(k.id, k); }
   return [...latest.values()];
 }
-export function keyCounts(keys, kinds) {
-  const perKind = Array(kinds).fill(0);
+export const isNone = (key) => key === 0 || (Array.isArray(key) && !key.length);
+export function keyCounts(keys, kinds, job = 'one') {
+  const perKind = Array(job === 'span' ? 1 : job === 'rank' ? 2 : kinds).fill(0);
   let none = 0;
-  for (const k of keys) if (k.key === 0) none++; else perKind[k.key - 1]++;
+  for (const { key } of keys) if (isNone(key)) none++; else if (job === 'span') perKind[0]++; else for (const v of [key].flat()) perKind[v - 1]++;
   return { total: keys.length, perKind, none };
 }
 
@@ -55,57 +67,120 @@ export function untrainedHead(dims, kinds) {
 export function trainHead(rows, dims, kinds) {
   const C = kinds + 1, W = Array.from({ length: C }, () => new Float64Array(dims)), b = new Float64Array(C);
   const mW = W.map(() => new Float64Array(dims)), vW = W.map(() => new Float64Array(dims)), mb = new Float64Array(C), vb = new Float64Array(C);
-  const used = [...new Set(rows.flatMap((r) => r.x.idx))];
+  const used = [...new Set(rows.flatMap((r) => r.x.idx))], gW = W.map(() => new Float64Array(dims));
   for (let t = 1; t <= EPOCHS; t++) {
-    const gW = W.map(() => new Map()), gb = new Float64Array(C);
+    const gb = new Float64Array(C); for (const g of gW) g.fill(0);
     for (const { x, y } of rows) {
       const s = W.map((row, c) => x.idx.reduce((a, i, k) => a + row[i] * x.val[k], b[c]));
       const top = Math.max(...s), e = s.map((v) => Math.exp(v - top)), sum = e.reduce((a, v) => a + v, 0);
       for (let c = 0; c < C; c++) {
         const d = (e[c] / sum - (c === y ? 1 : 0)) / rows.length;
         gb[c] += d;
-        x.idx.forEach((i, k) => gW[c].set(i, (gW[c].get(i) || 0) + d * x.val[k]));
+        for (let k = 0; k < x.idx.length; k++) gW[c][x.idx[k]] += d * x.val[k];
       }
     }
     const step = (p, g, m, v, i) => { m[i] = 0.9 * m[i] + 0.1 * g; v[i] = 0.999 * v[i] + 0.001 * g * g; p[i] -= RATE * (m[i] / (1 - 0.9 ** t)) / (Math.sqrt(v[i] / (1 - 0.999 ** t)) + 1e-8); };
     for (let c = 0; c < C; c++) {
-      for (const i of used) step(W[c], (gW[c].get(i) || 0) + L2 * W[c][i], mW[c], vW[c], i);
+      for (const i of used) step(W[c], gW[c][i] + L2 * W[c][i], mW[c], vW[c], i);
       step(b, gb[c], mb, vb, c);
     }
   }
   return { weights: W.map((row) => Array.from(row, (v) => Math.round(v * 1e5) / 1e5)), bias: Array.from(b, (v) => Math.round(v * 1e5) / 1e5) };
 }
 
-// Trains on the keys alone and measures on keys held out: FOLDS-fold, each key held out once, never trained on when it is
-// scored. `featuresOf(key)` gives each key's list of numbers. Returns the keys, their counts, the three agreements, the gate
-// and the head trained on all of them. `pause` lets a page breathe between folds.
-export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async () => {}) {
-  const keys = latestKeys(list, kinds), counts = keyCounts(keys, kinds);
-  const early = decide(counts, null);
-  if (!early.enoughKeys || !early.enoughPerKind) return { keys, counts, scores: null, gate: early, head: null };
-  const rows = keys.map((k) => ({ x: featuresOf(k), y: placeOf(k, kinds) }));
+
+// ---- the jobs: how each fits a head, answers, and agrees with a key ----
+// Two answers trained against each other come to one row of numbers, above zero for yes.
+const yesNo = (rows, dims) => { const h = trainHead(rows, dims, 1), r = (v) => Math.round(v * 1e5) / 1e5; return { w: h.weights[0].map((v, i) => r(v - h.weights[1][i])), b: r(h.bias[0] - h.bias[1]) }; };
+const minus = (a, b) => { const m = new Map(a.idx.map((i, k) => [i, a.val[k]])); b.idx.forEach((i, k) => m.set(i, (m.get(i) || 0) - b.val[k])); return { idx: [...m.keys()], val: [...m.values()] }; };
+const overlap = (a, b) => { const both = a.filter((v) => b.includes(v)).length, all = new Set([...a, ...b]).size; return all ? both / all : 1; };   // two sets, both empty agree
+const runOverlap = (a, b) => { if (!a || !b) return a === b ? 1 : 0; const both = Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0]) + 1); return both / (a[1] - a[0] + b[1] - b[0] + 2 - both); };
+// Each: y, what a key teaches; fit(rows) the head; say(head, row) its answer; agree(answer, row) from 0 to 1; and always(rows), what a
+// person could answer without reading at all, the best of which is what the model must beat.
+const sorting = {
+  y: (key, kinds) => (key === 0 ? kinds : key - 1), fit: trainHead, say: (h, r) => place(h, r.x), agree: (a, r) => (a === r.y ? 1 : 0),
+  always: (rows, kinds) => Array.from({ length: kinds + 1 }, (_, i) => () => i),
+};
+const JOBS = {
+  one: sorting, gap: sorting,
+  several: {
+    y: (key) => key.map((v) => v - 1),
+    fit: (rows, dims, kinds) => { const hs = Array.from({ length: kinds }, (_, c) => yesNo(rows.map((r) => ({ x: r.x, y: r.y.includes(c) ? 0 : 1 })), dims)); return { weights: hs.map((h) => h.w), bias: hs.map((h) => h.b) }; },
+    say: (h, r) => numbers(h, r.x).flatMap((v, i) => (v > 0 ? [i] : [])), agree: (a, r) => overlap(a, r.y),
+    always: (rows, kinds) => [[], ...rows.map((r) => r.y), Array.from({ length: kinds }, (_, i) => i)].map((set) => () => set),
+  },
+  span: {   // x is a row for each word
+    y: (key) => key || null,
+    fit: (rows, dims) => { const h = yesNo(rows.flatMap((r) => r.x.map((x, i) => ({ x, y: r.y && i >= r.y[0] && i <= r.y[1] ? 0 : 1 }))), dims); return { weights: [h.w], bias: [h.b] }; },
+    say: (h, r) => bestRun(r.x.map((x) => numbers(h, x)[0])), agree: (a, r) => runOverlap(a, r.y),
+    // nothing, or the same stretch of every text, by quarters of its length
+    always: () => [() => null, ...[0, 1, 2, 3].flatMap((a) => [1, 2, 3, 4].filter((b) => b > a).map((b) => (r) => { const n = r.x.length, from = Math.min(n - 1, Math.floor(a * n / 4)); return [from, Math.max(from, Math.ceil(b * n / 4) - 1)]; }))],
+  },
+  rank: {   // x is the two items' counts; a pair is learnt both ways round, so which was shown first teaches nothing
+    y: (key) => key - 1,
+    fit: (rows, dims) => { const h = yesNo(rows.flatMap((r) => { const [a, b] = r.y ? [r.x[1], r.x[0]] : r.x; return [{ x: minus(a, b), y: 0 }, { x: minus(b, a), y: 1 }]; }), dims); return { weights: [h.w], bias: [0] }; },
+    say: (h, r) => (numbers(h, r.x[0])[0] >= numbers(h, r.x[1])[0] ? 0 : 1), agree: (a, r) => (a === r.y ? 1 : 0),
+    always: () => [() => 0, () => 1, (r) => (r.long ? 0 : 1), (r) => (r.long ? 1 : 0)],   // the first, the second, the longer, the shorter
+  },
+};
+const outputs = (job, kinds) => (job === 'several' ? kinds : 1);
+export function blankHead(dims, kinds, job = 'one') {
+  if (job === 'one' || job === 'gap') return untrainedHead(dims, kinds);
+  const h = untrainedHead(dims, Math.max(1, outputs(job, kinds) - 1)); return { weights: h.weights.slice(0, outputs(job, kinds)), bias: h.bias.slice(0, outputs(job, kinds)) };
+}
+// Which fifth each key is kept out with. With keys from five texts or more, a whole text goes out together, the largest first into the
+// emptiest fifth, so nothing from one text is on both sides; with fewer the keys are shared out by chance.
+function shareOut(rows, sources) {
   const next = seeded(FOLD_SEED), order = rows.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  let trained = 0, majority = 0, namedRight = 0;
+  const fold = Array(rows.length);
+  if (sources < GATE.minSources) { order.forEach((i, n) => { fold[i] = n % FOLDS; }); return fold; }
+  const groups = new Map(); for (const i of order) { const g = rows[i].from; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); }
+  const load = Array(FOLDS).fill(0);
+  for (const g of [...groups.values()].sort((a, b) => b.length - a.length)) { const f = load.indexOf(Math.min(...load)); load[f] += g.length; for (const i of g) fold[i] = f; }
+  return fold;
+}
+// The line below which it says unsure: the lowest that brings what it still answers to GATE.sure right while it answers GATE.answers of the
+// items; where none does, the best it can do at that share; none where it is that good without.
+function lineFor(told) {
+  const up = [...told].sort((a, b) => b.p - a.p), least = Math.ceil(up.length * GATE.answers);
+  let right = 0, line = 0, best = -1;
+  for (let n = 1; n <= up.length; n++) {
+    right += up[n - 1].right; if (n < least || up[n]?.p === up[n - 1].p) continue;
+    const share = right / n; if (share >= GATE.sure) { line = up[n - 1].p; best = 1; } else if (best < 1 && share > best) { best = share; line = up[n - 1].p; }
+  }
+  return right / up.length >= GATE.sure ? 0 : Math.floor(line * 1e5) / 1e5;
+}
+
+// Trains on the keys alone and measures on keys held out: FOLDS-fold, each key held out once, never trained on when it is
+// scored. `featuresOf(key)` gives each key's counts (for a span one for each word, for a rank one for each of the two). Returns the keys,
+// their counts, the agreements, the gate and the head trained on all of them. `pause` lets a page breathe between folds.
+export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async () => {}, job = 'one') {
+  const J = JOBS[job], keys = latestKeys(list, kinds, job), counts = keyCounts(keys, kinds, job);
+  const early = decide(counts, null);
+  if (!early.enoughKeys || !early.enoughPerKind) return { keys, counts, scores: null, gate: early, head: null };
+  const rows = keys.filter((k) => job !== 'rank' || k.key).map((k) => ({ x: featuresOf(k), y: J.y(k.key, kinds), none: isNone(k.key), from: k.from ?? '?', parts: k.parts || [], long: job === 'rank' && k.text.split('\n')[0].length >= k.text.length / 2 }));
+  // A pair joins two texts, so for a rank no text can be kept whole; an item in a pair kept out is kept out of training with it.
+  const sources = job === 'rank' ? 0 : new Set(rows.map((r) => r.from)).size, fold = shareOut(rows, sources);
+  const n = rows.length, share = (fn, of = rows) => of.reduce((a, r, i) => a + J.agree(fn(r), r), 0) / of.length;
+  const told = [];
   for (let f = 0; f < FOLDS; f++) {
-    const held = order.filter((_, n) => n % FOLDS === f).map((i) => rows[i]), rest = order.filter((_, n) => n % FOLDS !== f).map((i) => rows[i]);
-    const head = trainHead(rest, dims, kinds);
-    const right = held.filter((r) => place(head, r.x) === r.y);
-    trained += right.length;
-    namedRight += right.filter((r) => r.y !== kinds).length;
-    const tally = Array(kinds + 1).fill(0);
-    for (const r of rest) tally[r.y]++;
-    majority += held.filter((r) => r.y === tally.indexOf(Math.max(...tally))).length;
+    const held = rows.filter((_, i) => fold[i] === f), shown = new Set(held.flatMap((r) => r.parts)), rest = rows.filter((r, i) => fold[i] !== f && !r.parts.some((p) => shown.has(p)));
+    if (!held.length) continue;
+    const head = rest.length ? J.fit(rest, dims, kinds) : blankHead(dims, kinds, job);
+    for (const r of held) { const a = J.say(head, r); told.push({ r, f, right: J.agree(a, r), p: J === sorting ? chances(numbers(head, r.x))[a] : 1 }); }
     await pause();
   }
-  const blank = untrainedHead(dims, kinds);
-  const untrained = rows.filter((r) => place(blank, r.x) === r.y).length;
-  const head = trainHead(rows, dims, kinds);
-  // The commonest key among those kept in is, when the answers are nearly even, the rarer one among those held out, so its score came
-  // out far below its share and guessing beat it. It never counts for less than the commonest key's share of all the keys (0.4.6).
-  const most = Math.max(...counts.perKind), nameds = rows.length - counts.none;
-  const named = kinds > 1 && counts.none ? { trained: namedRight / nameds, majority: most / nameds, keys: nameds } : null;
-  const scores = { trained: trained / rows.length, majority: Math.max(majority, most, counts.none) / rows.length, named, untrained: untrained / rows.length, folds: FOLDS, keys: rows.length };
+  const mean = (l) => l.reduce((a, t) => a + t.right, 0) / l.length;
+  const always = J.always(rows, kinds), best = (of) => Math.max(...always.map((fn) => share(fn, of)));
+  const blank = blankHead(dims, kinds, job), said = rows.filter((r) => !r.none), saidTold = told.filter((t) => !t.r.none);
+  const named = job !== 'rank' && counts.none && (kinds > 1 || job === 'span') ? { trained: mean(saidTold), majority: best(said), keys: said.length } : null;
+  const head = J.fit(rows, dims, kinds), scores = { trained: mean(told), majority: best(rows), named, untrained: share((r) => J.say(blank, r)), folds: FOLDS, keys: n, sources };
+  if (J === sorting) {   // unsure: each fifth is judged by a line drawn on the other four, so the figure is of keys the line never saw
+    let kept = 0, right = 0;
+    for (let f = 0; f < FOLDS; f++) { const others = told.filter((t) => t.f !== f); if (!others.length) continue; const line = lineFor(others); for (const t of told) if (t.f === f && t.p >= line) { kept++; right += t.right; } }
+    head.line = lineFor(told); scores.answered = kept / n; scores.whenSure = kept ? right / kept : 0;
+  }
   return { keys, counts, scores, gate: decide(counts, scores), head };
 }
 

@@ -29,6 +29,6 @@ assert.notStrictEqual(hashOf(now.keys, {}, now.head), plain, 'the gate covers th
 const m = { name: 'पानी', answers: ['आता', 'आती'], reads: 'a sentence', measured: now.scores };
 const back = await unpack(await pack({ ...m, head: now.head })), before = await unpack(await pack({ ...m, head: old.head }));
 assert.ok(back.head.marks === true && !('marks' in before.head), 'a link carries the mark, and an old one has none');
-same(back.head, now.head);
+same({ line: 0, ...back.head }, now.head);
 for (const k of keys) assert.strictEqual(place(back.head, features(back.reads, k.text, undefined, back.head.marks)), k.key - 1);
 console.log('ok');

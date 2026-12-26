@@ -31,11 +31,11 @@ VERSION = (HERE / "VERSION").read_text().strip()
 # from nothing (Prayas: "we are not using a reader base") on keys given here, on text a person brings, and runs it in a browser
 # or anywhere JavaScript runs. Each answer it gives is a kind from a list, so the jobs are the two that answer from a list.
 BLOCKS = {
-    "does": ["sorts", "matches", "spots", "tells sounds apart"],   # the last two hear sounds (3 December 2026)
+    "does": ["sorts", "ranks", "points", "fills a gap", "matches", "spots", "tells sounds apart"],   # the last two hear sounds (3 December 2026); ranks, points and fills a gap from 26 December 2026, as likhlike's models do
     "reads": ["a sentence", "two sentences", "a passage", "numbers", "a window of sensor readings", "codes", "an image", "a spoken word", "a short sound", "a second of sound"],   # the last seven read no text; the last three hear
-    "answers with": ["a kind", "yes or no", "an item"],
+    "answers with": ["a kind", "several kinds", "yes or no", "an item", "a span", "a number"],
     "starts from": ["nothing", "a frozen image encoder"],   # the encoder for images only (his words, 1 December 2026: "visual base model...", then "Let the maker choose")
-    "learns from": ["your own keys"],   # fixed, not a block: keying is compulsory, as in taali (Prayas, 30 November 2026)
+    "learns from": ["your own keys", "comparisons you made"],   # not a block to choose: a ranking is keyed by comparing two, everything else by its answer; keying is compulsory, as in taali (Prayas, 30 November 2026)
     "runs on": ["a phone's browser", "a small server", "a Raspberry Pi 5"],   # the code it downloads as runs wherever JavaScript does; not timed on a Pi
     "data comes from": ["texts people wrote", "your own writing", "recordings made for it", "sounds people published", "sounds code made", "rows code made from templates"],
     "how many": ["a few dozen", "a few hundred", "a few thousand"],
@@ -51,7 +51,7 @@ FIXED = {"learns from": "your own keys"}
 FAMILY = {"a sentence": "text", "two sentences": "text", "a passage": "text", "numbers": "numbers", "a window of sensor readings": "numbers", "codes": "codes",
           "an image": "image", "a spoken word": "sound", "a short sound": "sound", "a second of sound": "sound"}
 NOT_SOUND = ["text", "numbers", "codes", "image"]
-FITS = {("does", "sorts"): NOT_SOUND, ("does", "matches"): NOT_SOUND, ("does", "spots"): ["sound"], ("does", "tells sounds apart"): ["sound"],
+FITS = {("does", "sorts"): NOT_SOUND, ("does", "matches"): NOT_SOUND, ("does", "points"): ["text"], ("does", "fills a gap"): ["text"], ("answers with", "a span"): ["text"], ("does", "spots"): ["sound"], ("does", "tells sounds apart"): ["sound"],
         ("starts from", "a frozen image encoder"): ["image"],
         ("data comes from", "texts people wrote"): ["text"], ("data comes from", "your own writing"): ["text"], ("data comes from", "recordings made for it"): ["sound", "numbers"],
         ("data comes from", "sounds people published"): ["sound"], ("data comes from", "sounds code made"): ["sound"], ("data comes from", "rows code made from templates"): NOT_SOUND}

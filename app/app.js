@@ -1,8 +1,8 @@
 // ek-ungli: one NSMnum laid out from blocks, keyed by the person on a blind sheet from their own texts, trained in this page
 // from nothing, and downloadable only once keys held out of training show a difference (the gate in keying.js, as in taali:
 // Prayas, 30 November 2026, "dysfunctional nsmnum projects should not be exportable"). Nothing is sent anywhere.
-import { features, DIMS, place, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE, isSoundRead } from './model.js';
-import { GATE, FOLDS, latestKeys, keyCounts, decide, trainAndCheck, untrainedHead, hashOf } from './keying.js';
+import { features, DIMS, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE, isSoundRead, jobOf, answerOf, inWords, gapFeatures, wordRows, tokens, GAP } from './model.js';
+import { GATE, FOLDS, latestKeys, keyCounts, decide, trainAndCheck, blankHead, hashOf } from './keying.js';
 import { pack } from './share.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +17,7 @@ const block = (part, name) => PARTS.find((t) => t.name === part)?.elements.find(
 const has = (part, name) => Boolean(block(part, name).name);
 const ESSENTIAL = PARTS.filter((t) => t.need === 'essential').map((t) => t.name);
 const WEIGHT = { does: 3, 'answers with': 2, reads: 2, 'starts from': 2, 'learns from': 1, 'runs on': 1 };
-const MAX = { 'a kind': 6, 'an item': 8 };
+const MAX = { 'a kind': 6, 'several kinds': 8, 'an item': 8 };
 let toastTimer;
 function toast(t) { const n = $('toast'); n.textContent = t; n.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { n.hidden = true; }, 3600); }
 
@@ -26,13 +26,27 @@ const KEY = 'ek-ungli-models';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } };
 const write = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { toast('This browser would not keep the model. Save it as a file to keep it.'); } };
 const FIXED = Object.fromEntries(PARTS.filter((t) => t.fixed).map((t) => [t.name, t.fixed]));   // keying is compulsory, as in taali
-const blank = () => ({ id: newId(), name: '', about: '', slots: { ...FIXED }, kinds: ['', ''], texts: [], keys: [], model: null, unplaced: [], at: new Date().toISOString() });
+const COMPARED = 'comparisons you made';   // how a ranking is keyed; every other job is keyed by its answer
+const blank = () => ({ id: newId(), name: '', about: '', slots: { ...FIXED }, kinds: ['', ''], ask: '', texts: [], sources: [], keys: [], model: null, unplaced: [], at: new Date().toISOString() });
 // A file or a kept model from an older version is filled in, never refused.
-const upgrade = (d) => ({ ...blank(), ...d, slots: { ...(d.slots || {}), ...FIXED }, kinds: Array.isArray(d.kinds) ? d.kinds : ['', ''], texts: d.texts || [], keys: d.keys || [], unplaced: d.unplaced || [] });
+const upgrade = (d) => ({ ...blank(), ...d, slots: { ...(d.slots || {}), ...FIXED, ...(d.slots?.does === 'ranks' ? { 'learns from': COMPARED } : {}) }, sources: (d.texts || []).map((_, i) => d.sources?.[i] || 's' + i), kinds: Array.isArray(d.kinds) ? d.kinds : ['', ''], texts: d.texts || [], keys: d.keys || [], unplaced: d.unplaced || [] });
 let doc, keepTimer;
 function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(() => { doc.at = new Date().toISOString(); write([doc, ...read().filter((d) => d.id !== doc.id)]); }, 300); }
 
-const kinds = () => (doc.slots['answers with'] === 'yes or no' ? ['yes', 'no'] : doc.kinds);
+// The job, from the blocks (model.js, jobOf). A ranking and a pointing have no list of answers: they have one thing to look for, in the
+// person's words, kept in doc.ask.
+const job = () => jobOf(doc.slots);
+const asks = () => ['rank', 'span'].includes(job());
+const kinds = () => (asks() ? [doc.ask || ''] : doc.slots['answers with'] === 'yes or no' ? ['yes', 'no'] : doc.kinds);
+// What goes with what. Blocks that do not are left out of the palette, and if two are on the slate together the page says so and trains nothing.
+const GOES = { 'ranks': ['a number'], 'points': ['a span'], 'fills a gap': ['an item'], 'sorts': ['a kind', 'several kinds', 'yes or no', 'an item'], 'matches': ['an item', 'a kind', 'yes or no'], 'spots': ['a kind', 'yes or no', 'an item'], 'tells sounds apart': ['a kind', 'yes or no', 'an item'] };
+const READS = { 'points': ['a sentence', 'a passage'], 'fills a gap': ['a sentence'], 'ranks': ['a sentence', 'a passage', 'numbers', 'a window of sensor readings', 'codes', 'an image', 'a spoken word', 'a short sound', 'a second of sound'] };
+function clash() {
+  const { does, reads } = doc.slots, a = doc.slots['answers with'];
+  if (does && a && !GOES[does].includes(a)) return '“' + does + '” answers with ' + GOES[does].map((x) => '“' + x + '”').join(' or ') + '. Drag that onto “answers with”.';
+  if (does && reads && READS[does] && !READS[does].includes(reads)) return '“' + does + '” does not read “' + reads + '”. Drag another block onto “reads”.';
+  return null;
+}
 const K = () => kinds().length;
 const named = () => kinds().every((k) => k.trim()) && new Set(kinds().map((k) => k.trim().toLowerCase())).size === K();
 const complete = () => ESSENTIAL.every((p) => doc.slots[p]);
@@ -46,7 +60,10 @@ const isSound = () => isSoundRead(doc.slots.reads);
 const running = () => doc.slots.reads === 'a second of sound';   // running sound: every second of a recording is an item, the quiet ones too
 const isFile = (text) => /^(img|snd):/.test(text);   // an item that is not words: an image's small copy, or a second of sound
 const fromEncoder = () => doc.slots['starts from'] === ENCODER;
-const feat = (t, marks, starts = doc.slots['starts from']) => features(doc.slots.reads, t, starts, marks);   // what this model's blocks make of an item
+const feat = (t, starts = doc.slots['starts from']) => features(doc.slots.reads, t, starts, 'whole');   // what this model's blocks make of an item
+const rowsOf = (k, starts) => (job() === 'gap' ? gapFeatures(k.text) : job() === 'span' ? wordRows(k.text) : job() === 'rank' ? k.text.split('\n').map((t) => feat(t, starts)) : feat(k.text, starts));   // what a key is trained from
+const says = (head, t) => answerOf(job(), head, doc.slots.reads, t, doc.slots['starts from']);
+const told = (t, a) => inWords(job(), kinds().map((k, i) => k.trim() || 'answer ' + (i + 1)), t, a);
 const fits = () => !fromEncoder() || isImage();   // the encoder reads only images
 // an item as a person sees it: the text, or for an image the small copy the model reads, shown large with its pixels square
 let speaker;
@@ -62,7 +79,7 @@ function soundView(text, size) {   // a button that plays it, drawn with how lou
 }
 function itemView(text, size = 128) {
   if (text.startsWith('snd:')) return soundView(text, size);
-  if (!text.startsWith('img:')) { const [a, b] = text.split('\n'), t = el('span'); t.append(a); if (b) t.append(el('span', 'second', b)); return t; }
+  if (!text.startsWith('img:')) { const [a, ...b] = text.split('\n'), t = el('span'); t.append(a); if (b.length) t.append(el('span', 'second', b.join('\n'))); return t; }
   const c = el('canvas', 'pic'), g = c.getContext('2d'), d = g.createImageData(SIDE, SIDE), raw = atob(text.slice(4).split('|')[0]);   // the small copy; an encoder's numbers follow '|'
   c.width = c.height = SIDE; c.style.width = c.style.height = size + 'px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'an image');
   for (let i = 0; i < SIDE * SIDE; i++) d.data.set([raw.charCodeAt(i * 3), raw.charCodeAt(i * 3 + 1), raw.charCodeAt(i * 3 + 2), 255], i * 4);
@@ -92,30 +109,49 @@ function recordButton(got, every = false) {
   });
   return b;
 }
-const base = () => ({ starts: doc.slots['starts from'] || 'nothing', reads: doc.slots.reads || '', kinds: K(), dims: DIMS });   // what the head's numbers depend on
+const base = () => ({ starts: doc.slots['starts from'] || 'nothing', reads: doc.slots.reads || '', kinds: K(), dims: DIMS, ...(job() === 'one' ? {} : { job: job() }) });   // what the head's numbers depend on
 const pct = (v) => Math.round(v * 100) + '%';
-const keysNow = () => latestKeys(doc.keys, K());
+const keysNow = () => latestKeys(doc.keys, K(), job());
+const countsNow = (keys = keysNow()) => keyCounts(keys, K(), job());
 const passes = () => Boolean(doc.model) && doc.model.trainedOn === hashOf(keysNow(), base(), doc.model.head);
 
 // The texts, cut into what the model reads, by the "reads" block. Sentences end at . ! ? or the danda; a passage is a paragraph,
-// its first 250 words.
+// and one longer than 250 words is cut after a sentence into more than one, so nothing is left out. Each item keeps which text it came from.
 const sentences = (t) => t.replace(/\s+/g, ' ').split(/(?<=[.!?।])\s+(?=\S)/).map((s) => s.trim()).filter((s) => s.length > 1);
+function passages(t) {
+  const out = [];
+  for (const p of t.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim()).filter((p) => p.length > 1)) {
+    let now = [];
+    for (const s of p.split(/(?<=[.!?।])\s+(?=\S)/)) { const w = s.split(' '); if (now.length && now.length + w.length > 250) { out.push(now.join(' ')); now = []; } now.push(...w); while (now.length > 250) out.push(now.splice(0, 250).join(' ')); }
+    if (now.length) out.push(now.join(' '));
+  }
+  return out;
+}
+const lit = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// A gap is made wherever a text uses a word on the list; the word itself is taken out and not shown, so the key is the person's own.
+function gaps(t) {
+  const list = doc.kinds.map((k) => k.trim()).filter(Boolean); if (!list.length) return [];
+  const find = new RegExp('(?<![\\p{L}\\p{N}\\p{M}])(?:' + list.sort((a, b) => b.length - a.length).map(lit).join('|') + ')(?![\\p{L}\\p{N}\\p{M}])', 'giu');
+  return sentences(t).flatMap((s) => [...s.matchAll(find)].map((m) => s.slice(0, m.index) + GAP + s.slice(m.index + m[0].length)));
+}
 function items() {
   const out = new Map();
-  for (const t of doc.texts) {
+  doc.texts.forEach((t, n) => {
     let cut;
     if (NOT_TEXT.includes(doc.slots.reads)) cut = t.split('\n').map((l) => l.trim()).filter(Boolean);
-    else if (doc.slots.reads === 'a passage') cut = t.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim().split(' ').slice(0, 250).join(' ')).filter((p) => p.length > 1);
+    else if (doc.slots.reads === 'a passage') cut = passages(t);
+    else if (job() === 'gap') cut = gaps(t);
     else if (doc.slots.reads === 'two sentences') { const s = sentences(t); cut = []; for (let i = 0; i + 1 < s.length; i += 2) cut.push(s[i] + '\n' + s[i + 1]); }
     else cut = sentences(t);
-    for (const text of cut) out.set('i' + fnv(text), { id: 'i' + fnv(text), text });
-  }
+    for (const text of cut) if (!out.has('i' + fnv(text))) out.set('i' + fnv(text), { id: 'i' + fnv(text), text, from: doc.sources[n] });
+  });
   return [...out.values()].slice(0, 3000);
 }
 
 // ---------- the blocks: placed only by dragging ----------
 const family = () => block('reads', doc.slots.reads).family;
 const fitsRead = (x) => !x.fits || !family() || x.fits.includes(family());
+const goesWith = (part, x) => part !== 'answers with' || !doc.slots.does || GOES[doc.slots.does].includes(x.name);
 function blocks() {
   const box = $('parts'); box.replaceChildren();
   for (const t of PARTS.filter((x) => !x.fixed)) {
@@ -123,7 +159,7 @@ function blocks() {
     if (t.need === 'optional') h.append(el('small', null, 'optional'));
     g.append(h);
     for (const x of t.elements) {
-      if (!fitsRead(x)) continue;   // the palette follows “reads”: a block that does not go with what the model reads is not shown
+      if (!fitsRead(x) || !goesWith(t.name, x)) continue;   // the palette follows “reads” and “does”: a block that does not go with them is not shown
       const c = el('span', 'chip', x.name); c.title = x.description; c.draggable = true; c.tabIndex = 0; c.append(info(t, x));
       c.ondragstart = (e) => { e.dataTransfer.setData('text/plain', JSON.stringify([t.name, x.name])); e.dataTransfer.effectAllowed = 'copy'; };
       touchDrag(c, t.name, x.name);
@@ -181,6 +217,7 @@ function dropOn(v, part, name) {
   if (part !== v.dataset.slot) return toast('That block belongs in “' + part + '”.');
   const before = JSON.stringify(base());
   doc.slots[part] = name;
+  if (part === 'does') doc.slots['learns from'] = name === 'ranks' ? COMPARED : FIXED['learns from'];
   doc.unplaced = doc.unplaced.filter((u) => u[0] !== part);
   if (part === 'answers with' && MAX[name] && doc.kinds.length > MAX[name]) doc.kinds = doc.kinds.slice(0, MAX[name]);
   keep(); draw();
@@ -188,7 +225,7 @@ function dropOn(v, part, name) {
 }
 function unplace(part) {
   const before = JSON.stringify(base());
-  delete doc.slots[part]; keep(); draw();
+  delete doc.slots[part]; if (part === 'does') doc.slots['learns from'] = FIXED['learns from']; keep(); draw();
   if (JSON.stringify(base()) !== before) resetKeying();
 }
 
@@ -198,9 +235,9 @@ function slots() {
   for (const t of PARTS) {
     const v = el('div', 'slot' + (t.need === 'optional' ? ' opt' : '') + (doc.slots[t.name] ? ' filled' : '')); v.dataset.slot = t.name;
     const h = el('div', 't', t.name); if (t.need === 'optional') h.append(el('small', null, 'optional')); v.append(h);
-    const placed = t.elements.find((x) => x.name === (t.fixed || doc.slots[t.name]));
+    const placed = t.elements.find((x) => x.name === (doc.slots[t.name] || t.fixed));
     const value = () => { const d = el('div', 'v', placed ? placed.name : t.fixed || doc.slots[t.name]); if (placed) d.append(info(t, placed)); return d; };
-    if (t.fixed) v.append(value(), el('div', 'note', 'Compulsory: it learns only from your keys.'));
+    if (t.fixed) v.append(value(), el('div', 'note', doc.slots[t.name] === COMPARED ? 'Compulsory: your keys say which of two comes first.' : 'Compulsory: it learns only from your keys.'));
     else if (doc.slots[t.name]) { v.append(value(), button('×', 'x', () => unplace(t.name), 'Take this block off')); }
     else v.append(el('div', 'empty', 'Drag a block here'));
     const u = doc.unplaced.find((x) => x[0] === t.name);
@@ -216,7 +253,16 @@ function slots() {
 function kindsSheet() {
   const box = $('kindsSheet'); box.replaceChildren(el('h2', null, 'Its answers'));
   const a = doc.slots['answers with'];
+  if (asks()) {
+    const rank = job() === 'rank', input = el('input'); input.value = doc.ask || ''; input.placeholder = rank ? 'more urgent' : 'how long they waited'; input.setAttribute('aria-label', rank ? 'What puts one before another' : 'What it should point at');
+    input.oninput = () => { doc.ask = input.value; keep(); keysSheet(); testerSheet(); exportSheet(); };
+    const c = el('label', 'kind ask'); c.append(el('b', null, rank ? 'Which is' : 'Point at'), input, ...(rank ? [el('b', null, '?')] : []));
+    box.append(el('p', null, rank ? 'It gives each ' + unit() + ' a number, and code puts the highest first. Say what puts one before another: you will be asked it of two at a time.' : 'It points at words in the ' + unit() + ', or at nothing. Say what to look for: you will mark it in each ' + unit() + ', from its first word to its last.'), c);
+    return;
+  }
   box.append(el('p', null, !a ? 'Place an “answers with” block first; the list follows from it. Every answer can also be none, which code reads as don’t know.'
+    : job() === 'gap' ? 'Write the words that can go in the gap, two to eight. ek-ungli makes a gap wherever your texts use one of them. It can also answer none, when nothing on the list fits.'
+    : a === 'several kinds' ? 'Name the kinds, two to eight. Each ' + unit() + ' gets every one that fits, or none of them.'
     : a === 'yes or no' ? 'Yes or no, set by the block. It can also answer none, which code reads as don’t know.'
       : a === 'an item' ? 'Write the list it matches against, two to eight items. It can also answer none, which code reads as don’t know.'
         : 'Name the kinds it sorts into, two to six. It can also answer none, which code reads as don’t know.'));
@@ -226,40 +272,41 @@ function kindsSheet() {
     if (a === 'yes or no') c.append(el('span', null, k));
     else {
       const input = el('input'); input.value = k; input.placeholder = a === 'an item' ? 'item ' + (i + 1) : 'kind ' + (i + 1); input.setAttribute('aria-label', 'answer ' + (i + 1));
-      input.oninput = () => { doc.kinds[i] = input.value; keep(); keysSheet(); exportSheet(); };
+      input.oninput = () => { doc.kinds[i] = input.value; keep(); if (job() === 'gap') textsSheet(); keysSheet(); exportSheet(); };
       c.append(input);
-      if (doc.kinds.length > 2) { let asked = false; const used = keysNow().filter((x) => x.key === i + 1).length;
+      if (doc.kinds.length > 2) { let asked = false; const used = keysNow().filter((x) => [x.key].flat().includes(i + 1)).length;
         const x = button('×', 'btn q', () => { if (used && !asked) { asked = true; x.textContent = 'Remove it and its ' + used + ' keys?'; return; } removeKind(i); }, 'Remove'); c.append(x); }
     }
     row.append(c);
   });
-  const none = el('div', 'kind fixed'); none.append(el('b', null, '0'), el('span', null, 'none: don’t know')); row.append(none);
+  const none = el('div', 'kind fixed'); none.append(el('b', null, '0'), el('span', null, a === 'several kinds' ? 'none of them' : 'none: don’t know')); row.append(none);
   if (a !== 'yes or no' && doc.kinds.length < (MAX[a] || 6)) row.append(button('+ Add', 'btn', () => { doc.kinds.push(''); keep(); draw(); resetKeying(); }));
   box.append(row);
   if (!named() && kinds().some((k) => k.trim())) box.append(el('p', 'locked', 'Every answer needs a name of its own.'));
 }
 // Removing an answer removes its keys, and the keys after it move up one place.
 function removeKind(i) {
-  doc.keys = keysNow().filter((k) => k.key !== i + 1).map((k) => (k.key > i + 1 ? { ...k, key: k.key - 1 } : k));
+  const up = (v) => (v > i + 1 ? v - 1 : v);
+  doc.keys = Array.isArray(keysNow()[0]?.key) ? keysNow().filter((k) => !k.key.includes(i + 1)).map((k) => ({ ...k, key: k.key.map(up) })) : keysNow().filter((k) => k.key !== i + 1).map((k) => ({ ...k, key: up(k.key) }));
   doc.kinds.splice(i, 1); keep(); draw(); resetKeying();
 }
 
 // ---------- the texts ----------
 function textsSheet() {
   const box = $('textsSheet'); box.replaceChildren(el('h2', null, 'Your texts'));
-  box.append(el('p', null, 'Bring the texts it will read: paste them, or open .txt files. They stay in this browser and in the files you save. ek-ungli cuts them by the “reads” block: into sentences, into pairs of sentences that follow each other, or into paragraphs.'));
+  box.append(el('p', null, 'Bring the texts it will read: paste them, or open .txt files. They stay in this browser and in the files you save. ek-ungli cuts them by the “reads” block: into sentences, into pairs of sentences that follow each other, or into paragraphs. Bring what each person wrote or said as a text of its own: with keys from ' + GATE.minSources + ' texts or more, the check keeps whole texts apart. If each text is by a different person, the model is then tested on people it has not read.'));
   const n = items().length;
   box.append(el('p', 'count-paper', doc.texts.length ? doc.texts.length + (doc.texts.length === 1 ? ' text, cut into ' : ' texts, cut into ') + units(n) + '.' : 'No texts yet.'));
   const row = el('div', 'row'); row.append(button(isSound() ? 'Add sounds' : 'Add texts', 'btn go', showAddTexts));
-  if (doc.texts.length) { let asked = false; const c = button('Clear texts', 'btn q', () => { if (!asked) { asked = true; c.textContent = 'Really clear? Your keys stay.'; return; } doc.texts = []; keep(); draw(); }); row.append(c); }
+  if (doc.texts.length) { let asked = false; const c = button('Clear texts', 'btn q', () => { if (!asked) { asked = true; c.textContent = 'Really clear? Your keys stay.'; return; } doc.texts = []; doc.sources = []; keep(); draw(); }); row.append(c); }
   box.append(row);
 }
 function showAddTexts() {
   if (isSound()) return dialog((box) => {
     box.append(el('h2', null, 'Add sounds'), el('p', null, (running() ? 'Record ten seconds of the place the model will listen in, or open sound files. The page keeps every second of each as its own item, the quiet seconds too, so you can key them none.' : 'Record a word or a sound, one at a time, or open sound files. The page keeps the loudest second of each.') + ' It is kept in this browser, in the form the model hears: one channel, ' + RATE.toLocaleString('en-GB') + ' samples a second. Nothing is uploaded. Record each word or sound many times, and in more than one voice if more than one person will use it.'));
     const file = el('input'), last = el('div', 'item'); file.type = 'file'; file.accept = 'audio/*'; file.multiple = true; file.hidden = true;
-    file.onchange = async () => { addTexts(await soundsOf(file.files)); close(); };
-    const row = el('div', 'row'); row.append(recordButton((t) => { const got = [t].flat(); addTexts(got); last.replaceChildren(...got.slice(0, 10).map((x) => itemView(x, 90))); }, running()), button('Open sound files', 'btn', () => file.click()), file); box.append(row, last);
+    file.onchange = async () => { for (const f of file.files) addTexts(await soundsOf([f]), true); close(); };
+    const row = el('div', 'row'); row.append(recordButton((t) => { const got = [t].flat(); addTexts(got, true); last.replaceChildren(...got.slice(0, 10).map((x) => itemView(x, 90))); }, running()), button('Open sound files', 'btn', () => file.click()), file); box.append(row, last);
   });
   if (isImage()) return dialog((box) => {
     box.append(el('h2', null, 'Add images'), el('p', null, 'Open one or more images: photographs, drawings or diagrams. Each is shrunk to ' + SIDE + ' by ' + SIDE + ' pixels here, in this browser, and only that small copy is read and kept. The original image is not uploaded or saved.'));
@@ -278,9 +325,9 @@ function showAddTexts() {
     area.focus();
   });
 }
-function addTexts(list) {
-  const before = items().length;
-  doc.texts.push(...list.map((t) => t.trim()).filter(Boolean)); keep(); draw();
+function addTexts(list, together = false) {   // together: pieces of one recording, which are one text to the check
+  const before = items().length, one = newId(), add = list.map((t) => t.trim()).filter(Boolean);
+  doc.texts.push(...add); doc.sources.push(...add.map(() => (together ? one : newId()))); keep(); draw();
   toast('Added: ' + units(items().length - before) + ' to key.');
 }
 
@@ -290,21 +337,22 @@ const sig = () => JSON.stringify([keysNow().map((k) => [k.id, k.key]), base()]);
 const fresh = () => check && check.sig === sig();
 function resetKeying() {
   check = null; checking = false; ++token; trainedCount = 0; queue = []; skipped = new Set(); shown = 0;
-  if (passes()) { const keys = keysNow(); check = { sig: sig(), scores: doc.model.measured, gate: decide(keyCounts(keys, K()), doc.model.measured) }; trainedCount = keys.length; }
+  if (passes()) { const keys = keysNow(); check = { sig: sig(), scores: doc.model.measured, gate: decide(countsNow(keys), doc.model.measured) }; trainedCount = keys.length; }
   else if (keysNow().length >= GATE.minKeys && complete() && named()) retrain();
   keysSheet(); testerSheet(); exportSheet();
 }
 // Keys changed: train again after every five new keys, or at once when a key was changed or deleted.
 function keysChanged(edited) { keep(); keysSheet(); exportSheet(); if (edited || keysNow().length - trainedCount >= 5) retrain(); }
 async function retrain() {
-  if (!complete() || !named() || !fits()) return;
-  const mine = ++token, keys = keysNow(), s = sig(); trainedCount = keys.length; checking = true; keysSheet();
+  if (!complete() || !named() || !fits() || clash()) return;
+  const from = new Map(items().map((i) => [i.id, i.from]));   // a key given before 0.5.0 finds the text it came from, if that is still here
+  const mine = ++token, keys = keysNow().map((k) => (k.from || !from.has(k.id) ? k : { ...k, from: from.get(k.id) })), s = sig(); trainedCount = keys.length; checking = true; keysSheet();
   await new Promise((r) => setTimeout(r, 30));
   try {
-    const result = await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text, true), () => new Promise((r) => setTimeout(r)));
+    const result = await trainAndCheck(keys, K(), DIMS, (k) => rowsOf(k), () => new Promise((r) => setTimeout(r)), job());
     if (mine !== token) return;
-    if (result.head) result.head.marks = true;   // how it reads words stays with the head, in every file, link and page made from it (model.js, words())
-    const plain = fromEncoder() && mine === token ? await trainAndCheck(keys, K(), DIMS, (k) => feat(k.text, true, 'nothing'), () => new Promise((r) => setTimeout(r))) : null;   // the same keys, from nothing
+    if (result.head) result.head.marks = 'whole';   // how it reads words stays with the head, in every file, link and page made from it (model.js, words())
+    const plain = fromEncoder() && mine === token ? await trainAndCheck(keys, K(), DIMS, (k) => rowsOf(k, 'nothing'), () => new Promise((r) => setTimeout(r)), job()) : null;   // the same keys, from nothing
     if (mine !== token) return;
     check = { ...result, sig: s, ...(plain ? { plain: plain.scores.trained } : {}) };
     doc.model = result.gate.passed ? { head: result.head, measured: result.scores, trainedOn: hashOf(result.keys, base(), result.head) } : null;
@@ -328,31 +376,37 @@ function tally(n) {
   const svg = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="tally" role="img" aria-label="${n} keys given; ${GATE.minKeys} needed">${s}</svg>`, 'image/svg+xml').documentElement;
   return document.importNode(svg, true);
 }
+// What the figures count, for the jobs that are more than one answer from a list, and what is set against them.
+const AGREES = { several: 'How much of your answer each gives, on keys it was not trained on: the answers you both gave, out of all that either gave', span: 'How far each points at the same words as you, on keys it was not trained on: the words you both marked, out of all that either marked', rank: 'How often each puts the same one first, on comparisons it was not trained on' };
+const EASY = { several: '“Guessing” gives every item the same answers, the ones that agree best.', span: '“Guessing” marks nothing, or the same part of every text, whichever agrees best.', rank: '“Guessing” always takes the first, the second, the longer or the shorter, whichever agrees best.' };
+const countNames = () => (job() === 'rank' ? ['the first', 'the second'] : job() === 'span' ? ['marked'] : kinds().map((k, i) => k.trim() || 'answer ' + (i + 1)));
 function keysSheet() {
   const box = $('keys'); box.replaceChildren(el('h2', null, 'Keys'));
-  const why = !complete() ? 'First fill every slot that is not dotted.' : !fits() ? 'A frozen image encoder reads only images: choose an image under reads, or nothing under starts from.' : !named() ? 'Name every answer first.' : !items().length && !keysNow().length ? 'Add texts first: the items you key are cut from them.' : null;
+  const why = !complete() ? 'First fill every slot that is not dotted.' : clash() ? clash() : !fits() ? 'A frozen image encoder reads only images: choose an image under reads, or nothing under starts from.' : !named() ? (asks() ? 'Say what ' + (job() === 'rank' ? 'puts one before another' : 'it should point at') + ' first.' : 'Name every answer first.') : !items().length && !keysNow().length ? 'Add texts first: the items you key are cut from them.' : null;
   box.append(el('p', 'sub', 'You key items cut from your own texts, each with the answer you think it should get. It cannot be downloaded until it passes.'));
-  const keys = keysNow(), counts = keyCounts(keys, K()), now = fresh() ? check.scores : null, gate = decide(counts, now);
+  const keys = keysNow(), counts = countsNow(keys), now = fresh() ? check.scores : null, gate = decide(counts, now);
   if (fromEncoder()) { const bare = keys.filter((k) => !k.text.includes('|emb:')).length; if (bare) box.append(el('p', 'quiet', bare + (bare === 1 ? ' image was' : ' images were') + ' added before the encoder was chosen, so ' + (bare === 1 ? 'it has' : 'they have') + ' no encoder numbers yet. Open ' + (bare === 1 ? 'it' : 'them') + ' again.')); }
   box.append(tally(keys.length));
   box.append(el('p', 'count', keys.length + (keys.length === 1 ? ' key' : ' keys') + (gate.moreKeys ? ', ' + gate.moreKeys + ' more needed.' : '.')));
-  box.append(el('p', 'quiet', 'At least ' + GATE.minKeys + ' keys, and at least ' + GATE.minPerKind + ' for each answer: ' + kinds().map((k, i) => (k.trim() || 'answer ' + (i + 1)) + ' ' + counts.perKind[i]).join(' · ') + ' · none ' + counts.none + '.'));
+  box.append(el('p', 'quiet', 'At least ' + GATE.minKeys + ' keys, and at least ' + GATE.minPerKind + ' for each answer: ' + countNames().map((k, i) => k + ' ' + counts.perKind[i]).join(' · ') + ' · ' + (job() === 'rank' ? 'cannot tell ' : 'none ') + counts.none + '.'));
   if (now) {
     const bars = el('div', 'bars');
-    for (const [label, v, mine] of [['Your model', now.trained, true], ...(fromEncoder() && check.plain != null ? [['From nothing, same keys', check.plain]] : []), ['Commonest key', now.majority], ['Untrained', now.untrained]]) {
+    for (const [label, v, mine] of [['Your model', now.trained, true], ...(fromEncoder() && check.plain != null ? [['From nothing, same keys', check.plain]] : []), [EASY[job()] ? 'Guessing' : 'Commonest key', now.majority], ['Untrained', now.untrained]]) {
       const b = el('div', 'bar' + (mine ? ' mine' : '')), track = el('div', 'track'), fill = el('div', 'fill'); fill.style.width = Math.round(v * 100) + '%'; track.append(fill);
       b.append(el('span', null, label), track, el('span', null, Math.round(v * 100) + '%')); bars.append(b);
     }
-    box.append(bars, el('p', 'quiet', 'How often each agrees with keys it was not trained on (' + now.folds + ' rounds, each time keeping a fifth of your keys out). “Commonest key” always gives the key you gave most. Yours must be at least ' + Math.round(GATE.overMajority * 100) + ' points above both.'));
-    if (now.named) box.append(el('p', 'quiet', 'On the ' + now.named.keys + ' keys that are not none: your model ' + pct(now.named.trained) + ', always giving the commonest of them ' + pct(now.named.majority) + '. It must be ' + Math.round(GATE.overMajority * 100) + ' points above there too, so that easy nones cannot hide guessing.'));
+    box.append(bars, el('p', 'quiet', (AGREES[job()] || 'How often each agrees with keys it was not trained on') + ' (' + now.folds + ' rounds, each time keeping ' + (now.sources >= GATE.minSources ? 'whole texts, about a fifth of your keys,' : 'a fifth of your keys') + ' out). ' + (EASY[job()] || '“Commonest key” always gives the key you gave most.') + ' Yours must be at least ' + Math.round(GATE.overMajority * 100) + ' points above both.'));
+    if (now.named) box.append(el('p', 'quiet', 'On the ' + now.named.keys + ' keys that are not none: your model ' + pct(now.named.trained) + ', ' + (EASY[job()] ? 'guessing without looking at the item ' : 'always giving the commonest of them ') + pct(now.named.majority) + '. It must be ' + Math.round(GATE.overMajority * 100) + ' points above here too. Otherwise a model could pass by getting the easy nones right and guessing the rest.'));
+    if (now.answered != null && now.answered < 1) box.append(el('p', 'quiet', 'It says unsure when no answer stands clear of the others. It answered ' + pct(now.answered) + ' of the keys kept out and agreed with ' + pct(now.whenSure) + ' of those. The bars above count its nearest guess on every key, so saying unsure does not help it pass.'));
+    if (now.sources != null && now.sources < GATE.minSources) box.append(el('p', 'quiet', job() === 'rank' ? 'Each comparison joins two texts, so whole texts cannot be kept apart here. A ' + unit() + ' kept out in one comparison is kept out in all.' : 'Your keys come from ' + (now.sources === 1 ? 'one text' : now.sources + ' texts') + ', so the same person’s words may be on both sides of this check, which makes it easier. Key from ' + GATE.minSources + ' texts or more, each by a different person, to try the model on people it has not read.'));
   }
   const verdict = el('p', 'verdict');
   if (why) verdict.textContent = why;
   else if (checking) verdict.textContent = 'Checking against keys held out of training…';
-  else if (now && passes() && now.named === undefined) verdict.textContent = 'Passed an earlier check, which sometimes let a guessing model through. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
-  else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. On keys it was not trained on, it is at least 20 points above both always giving your commonest key and the same model untrained, so it can be downloaded.'; }
+  else if (now && passes() && now.sources === undefined) verdict.textContent = 'Passed an earlier check, which was easier than the present one. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
+  else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. On keys it was not trained on, it is at least 20 points above both ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' and the same model untrained, so it can be downloaded.'; }
   else if (!gate.enoughKeys || !gate.enoughPerKind) verdict.textContent = 'Not yet. Key ' + (gate.moreKeys ? gate.moreKeys + ' more items' : 'the answers that have too few keys') + ', and use every answer.';
-  else if (now) verdict.textContent = 'Not yet. It does not beat ' + (gate.overMajority && gate.overUntrained ? 'the commonest of the keys that are not none' : 'the commonest key and the untrained model') + ' by enough. Key more items, and key alike items alike.';
+  else if (now) verdict.textContent = 'Not yet. It does not beat ' + (gate.overMajority && gate.overUntrained ? 'the commonest of the keys that are not none' : EASY[job()] ? 'guessing, or the untrained model,' : 'the commonest key and the untrained model') + ' by enough. Key more items, and give similar items the same key.';
   else verdict.textContent = 'Enough keys. Press Train, or key five more: it trains itself after every five.';
   box.append(verdict);
   const row = el('div', 'row');
@@ -362,7 +416,7 @@ function keysSheet() {
   const train = button(checking ? 'Training…' : 'Train', 'btn', () => (notYet ? toast(notYet) : retrain())); train.disabled = checking; row.append(train);
   box.append(row);
 }
-function addKey(item, key) { const edited = keysNow().some((k) => k.id === item.id); doc.keys = [...keysNow(), { id: item.id, key, text: item.text }]; keysChanged(edited); }
+function addKey(item, key) { const edited = keysNow().some((k) => k.id === item.id); doc.keys = [...keysNow(), { id: item.id, key, text: item.text, ...(item.from ? { from: item.from } : {}), ...(item.parts ? { parts: item.parts } : {}) }]; keysChanged(edited); }
 function changeKey(id, key) { doc.keys = [...keysNow(), { ...keysNow().find((k) => k.id === id), key }]; keysChanged(true); }
 function deleteKey(id) { doc.keys = keysNow().filter((k) => k.id !== id); keysChanged(true); }
 // A keyed text changed where it stands: the key stays, the text under it is the new one, and the same change is made in the texts it was
@@ -377,43 +431,72 @@ function editKey(id, text) {
 }
 // The sheet's order is shuffled by code, so items do not come in the order of the text and nothing steers the key.
 function refill() {
-  const keyed = new Set(keysNow().map((k) => k.id)), pool = items().filter((i) => !keyed.has(i.id) && !skipped.has(i.id));
+  const keys = keysNow(), keyed = new Set(keys.map((k) => k.id));
   let seed = parseInt(fnv(doc.id + shown), 36);
-  const next = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  queue = pool;
+  const next = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, mix = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+  if (job() !== 'rank') { queue = mix(items().filter((i) => !keyed.has(i.id) && !skipped.has(i.id))); return; }
+  // Two at a time: first those in no comparison yet, so that few comparisons share an item; when all have been in one, any two not yet compared.
+  const all = mix(items()), used = new Set([...keys.flatMap((k) => k.parts || []), ...skipped]), fresh = all.filter((i) => !used.has(i.id)), from = fresh.length > 1 ? fresh : all;
+  queue = [];
+  for (let i = 0; i + 1 < from.length; i += 2) { const [a, b] = [from[i], from[i + 1]], id = [a.id, b.id].sort().join('+'); if (!keyed.has(id) && !skipped.has(id)) queue.push({ id, text: a.text + '\n' + b.text, parts: [a.id, b.id] }); }
 }
-function showKeying() {
+const HOWTO = {
+  one: () => 'Press the answer this ' + unit() + ' should get: 1 to ' + K() + ' for the answers, 0 for none, S to skip.',
+  gap: () => 'Press the word you would put in the gap: 1 to ' + K() + ', 0 if none of them fits, S to skip. The word the text had is not shown.',
+  several: () => 'Press every answer that fits, 1 to ' + K() + ', then Enter. Press 0 if none of them fits, S to skip.',
+  span: () => 'Point at: ' + doc.ask.trim() + '. Press the first word, then the last, then Enter. Press 0 if it is not there, S to skip.',
+  rank: () => 'Which is ' + doc.ask.trim() + '? Press 1 for the first, 2 for the second, 0 if you cannot tell, S to skip.',
+};
+function showKeying(only) {
   dialog((box) => {
     box.classList.add('key');
-    box.append(el('h2', null, 'Key items'), el('p', null, 'Press the answer this ' + unit() + ' should get: 1 to ' + K() + ' for the answers, 0 for none, S to skip.'));
-    const why = el('details'); why.append(el('summary', null, 'What is this?'), el('p', null, 'Each item is cut from your own texts. The model learns from your keys and from nothing else, and no model’s answer is shown here. You write nothing; each answer is one press. A key you give again to the same item replaces the first.'));
+    box.append(el('h2', null, 'Key items'), el('p', null, HOWTO[job()]()));
+    const why = el('details'); why.append(el('summary', null, 'What is this?'), el('p', null, 'Each item is cut from your own texts. The model learns from your keys and from nothing else, and no model’s answer is shown here. You write nothing. A key you give again to the same item replaces the first.'));
     const sheet = el('div'); sheet.id = 'sheet';
     box.append(why, sheet);
-    refill(); showItem();
+    refill(); if (only) queue.unshift(only); showItem();
   });
 }
 function showItem() {
   const sheet = $('sheet'); if (!sheet) return;
   if (!queue.length) refill();
-  const item = queue.shift();
-  if (!item) { sheet.replaceChildren(el('p', 'verdict', 'Every item in your texts is keyed or skipped. Add texts to key more.')); return; }
+  const item = queue.shift(), j = job();
+  if (!item) { sheet.replaceChildren(el('p', 'verdict', j === 'rank' ? 'There are no two left to compare. Add texts to key more.' : 'Every item in your texts is keyed or skipped. Add texts to key more.')); return; }
   shown++;
-  const t = el('div', 'item'); t.append(itemView(item.text, 192));
-  if (item.text.startsWith('snd:')) try { play(item.text); } catch (e) {}   // heard as it is shown; the button plays it again
-  const presses = el('div', 'presses');
-  const press = (label, key, hint) => { const p = button('', 'btn', () => { if (key === 's') skipped.add(item.id); else addKey(item, key); showItem(); }); p.dataset.press = hint.toLowerCase(); p.append(el('b', null, label), el('small', null, hint)); return p; };
-  kinds().forEach((k, i) => presses.append(press(k, i + 1, String(i + 1))));
-  presses.append(press('none', 0, '0'), press('skip', 's', 'S'));
-  sheet.replaceChildren(el('h3', null, 'Item ' + shown + ' · ' + keysNow().length + ' of ' + GATE.minKeys + ' keys'), t, presses);
+  const t = el('div', 'item'), presses = el('div', 'presses');
+  const give = (key) => { if (key === 's') skipped.add(item.id); else addKey(item, key); showItem(); };
+  const press = (label, hint, fn) => { const p = button('', 'btn', fn); p.dataset.press = hint.toLowerCase(); p.append(el('b', null, label), el('small', null, hint)); return p; };
+  if (j === 'rank') {
+    t.classList.add('two');
+    item.text.split('\n').forEach((x, i) => { const c = el('div', 'side'); c.append(el('small', null, i ? 'the second' : 'the first'), itemView(x, 150)); t.append(c); });
+    presses.append(press('the first', '1', () => give(1)), press('the second', '2', () => give(2)), press('cannot tell', '0', () => give(0)));
+  } else if (j === 'span') {
+    let from = null, to = null;
+    const ws = tokens(item.text).map((w, i) => { const b = button(w, 'word', () => { if (from === null || to !== from) from = to = i; else { [from, to] = i < from ? [i, from] : [from, i]; } paint(); }); return b; });
+    const save = press('Keep these words', 'Enter', () => (from === null ? toast('Press the first word, then the last.') : give([from, to])));
+    const paint = () => ws.forEach((b, i) => { const on = from !== null && i >= from && i <= to; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    paint(); ws.forEach((b) => t.append(b, ' ')); presses.append(save, press('not there', '0', () => give(0)));
+  } else if (j === 'several') {
+    const on = new Set(); t.append(itemView(item.text, 192));
+    kinds().forEach((k, i) => { const b = press(k, String(i + 1), () => { if (!on.delete(i + 1)) on.add(i + 1); b.classList.toggle('on', on.has(i + 1)); b.setAttribute('aria-pressed', String(on.has(i + 1))); }); b.setAttribute('aria-pressed', 'false'); presses.append(b); });
+    presses.append(press('none of them', '0', () => give([])), press('Keep', 'Enter', () => (on.size ? give([...on].sort()) : toast('Press the answers that fit, or 0 for none of them.'))));
+  } else {
+    t.append(itemView(item.text, 192));
+    kinds().forEach((k, i) => presses.append(press(k, String(i + 1), () => give(i + 1))));
+    presses.append(press('none', '0', () => give(0)));
+  }
+  if (j !== 'rank' && item.text.startsWith('snd:')) try { play(item.text); } catch (e) {}   // heard as it is shown; the button plays it again
+  presses.append(press('skip', 'S', () => give('s')));
+  sheet.replaceChildren(el('h3', null, 'Item ' + shown + ' · ' + (keysNow().length < GATE.minKeys ? keysNow().length + ' of ' + GATE.minKeys : keysNow().length) + ' keys'), t, presses);
 }
 function showKeys() {
+  const pressed = ['several', 'span', 'rank'].includes(job());   // keyed by more than one press, so keyed again on the sheet
   dialog((box) => {
-    box.append(el('h2', null, 'My keys'), el('p', null, 'Every key you have given, newest last. Change a key with its menu, or delete it.' + (isImage() || isSound() ? '' : ' To change a ' + unit() + ', edit it in the list. To add one, write it in the top row and give it a key.') + ' The model is trained again afterwards, and nothing can be downloaded until it passes again.'));
+    box.append(el('h2', null, 'My keys'), el('p', null, 'Every key you have given, newest last. ' + (pressed ? 'Key one again, or delete it.' : 'Change a key with its menu, or delete it.') + (pressed || isImage() || isSound() ? '' : ' To change a ' + unit() + ', edit it in the list. To add one, write it in the top row and give it a key.') + ' The model is trained again afterwards, and nothing can be downloaded until it passes again.'));
     const options = (s) => { kinds().forEach((name, j) => { const o = el('option', null, name || 'answer ' + (j + 1)); o.value = j + 1; s.append(o); }); const o = el('option', null, 'none'); o.value = 0; s.append(o); };
     const field = (value, label) => { const t = el('textarea', 'keytext'); t.value = value; t.rows = Math.min(6, Math.max(value.split('\n').length, Math.ceil(value.length / 70)) || 1); t.setAttribute('aria-label', label); return t; };
     const list = el('div');
-    if (!isImage() && !isSound()) {   // a new one, written here and keyed here
+    if (!pressed && !isImage() && !isSound()) {   // a new one, written here and keyed here
       const r = el('div', 'keyrow new'), t = field('', 'A new ' + unit()), s = el('select'); s.setAttribute('aria-label', 'its key'); options(s);
       t.placeholder = 'A new ' + unit() + (doc.slots.reads === 'two sentences' ? ': the first sentence, a new line, the second' : '');
       r.append(t, s, button('Add', 'btn go', () => { const text = t.value.trim(); if (!text) return toast('Write the ' + unit() + ' first.'); if (keysNow().some((k) => k.text === text)) return toast('That one is keyed already.'); doc.keys = [...keysNow(), { id: 'i' + fnv(text), key: Number(s.value), text }]; keysChanged(true); t.value = ''; fill(); }));   // trained again at once, as after any change made here
@@ -422,6 +505,12 @@ function showKeys() {
     const fill = () => {
       list.replaceChildren();
       if (!keysNow().length) list.append(el('p', null, 'No keys yet.'));
+      if (pressed) return keysNow().forEach((k) => {
+        const r = el('div', 'keyrow'), said = job() === 'rank' ? ['cannot tell', 'the first', 'the second'][k.key] : told(k.text, job() === 'span' ? { run: k.key || null } : { places: k.key.map((v) => v - 1) });
+        let asked = false; const del = button('Delete', 'btn q', () => { if (!asked) { asked = true; del.textContent = 'Really delete?'; return; } deleteKey(k.id); fill(); });
+        r.classList.add('pressed'); const words = el('div'); if (job() === 'rank') k.text.split('\n').forEach((x) => { const l = el('div'); l.append(itemView(x, 40)); words.append(l); }); else words.append(itemView(k.text, 40));
+        r.append(words, el('b', null, said), button('Key again', 'btn', () => showKeying(k)), del); list.append(r);
+      });
       keysNow().forEach((k, i) => {
         const r = el('div', 'keyrow'), s = el('select'); s.setAttribute('aria-label', 'key ' + (i + 1));
         options(s); s.value = k.key; s.onchange = () => { changeKey(k.id, Number(s.value)); fill(); };
@@ -441,30 +530,34 @@ function showKeys() {
 function testerSheet() {
   const box = $('tester'); box.replaceChildren(el('h2', null, 'Test it'));
   const head = passes() ? doc.model.head : fresh() ? check.head : null;
-  const bring = isSound() ? 'record or choose a sound' : isImage() ? 'choose an image' : 'write or paste a ' + unit();
+  const rank = job() === 'rank', bring = rank && !isSound() && !isImage() ? 'write or paste two or more, one a line,' : isSound() ? 'record or choose a sound' : isImage() ? 'choose an image' : 'write or paste a ' + unit();
   if (!head) { box.append(el('p', 'sub', 'Once the model has been trained on your keys, ' + bring + ' here to see what it answers.')); return; }
-  box.append(el('p', 'sub', passes() ? bring[0].toUpperCase() + bring.slice(1) + ' it has not ' + (isSound() ? 'heard' : 'seen') + ', and see what it answers.' : 'Trained on your keys, but not passed yet: test it to see what the keys have taught so far. It cannot be downloaded until it passes.'));
-  const two = doc.slots.reads === 'two sentences', a = el('textarea'), b = el('textarea');
-  a.placeholder = two ? 'First sentence' : 'A ' + unit() + ' to test'; a.setAttribute('aria-label', a.placeholder);
+  box.append(el('p', 'sub', passes() ? bring[0].toUpperCase() + bring.slice(1) + ' it has not ' + (isSound() ? 'heard' : 'seen') + ', and see ' + (rank ? 'the order it puts them in.' : 'what it answers.') : 'Trained on your keys, but not passed yet: test it to see what the keys have taught so far. It cannot be downloaded until it passes.'));
+  const two = doc.slots.reads === 'two sentences', a = el('textarea'), b = el('textarea'), none = blankHead(DIMS, K(), job());
+  if (rank) a.rows = 5;
+  a.placeholder = two ? 'First sentence' : rank ? 'One ' + unit() + ' a line, in any order' : job() === 'gap' ? 'A sentence with ' + GAP + ' where the word is missing' : 'A ' + unit() + ' to test'; a.setAttribute('aria-label', a.placeholder);
   b.placeholder = 'Second sentence'; b.setAttribute('aria-label', 'Second sentence');
   const out = el('div', 'answers'); out.setAttribute('aria-live', 'polite');
-  const names = [...kinds().map((k, i) => k.trim() || 'answer ' + (i + 1)), 'none: don’t know'];
+  const cell = (label, h, text, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, told(text, says(h, text)))); return d; };
+  const show = (text) => out.replaceChildren(cell('Your model', head, text, 'mine'), cell('Untrained', none, text));
+  const order = (label, h, list, cls) => { const d = el('div', cls), l = el('ol'); for (const [t, n] of list.map((t) => [t, says(h, t).number]).sort((p, q) => q[1] - p[1])) { const li = el('li'); li.append(isFile(t) ? itemView(t, 48) : t, el('small', null, n.toFixed(2))); l.append(li); } d.append(el('small', null, label + ', ' + doc.ask.trim() + ' first'), l); return d; };
+  const orders = (list) => { if (list.length < 2) return toast('Give it two or more to put in order.'); out.classList.add('orders'); out.replaceChildren(order('Your model', head, list, 'mine'), order('Untrained', none, list)); };
   const run = () => {
     const text = two ? a.value.trim() + '\n' + b.value.trim() : a.value.trim();
     if (!text.trim()) return toast('Write or paste a ' + unit() + ' first.');
-    const x = feat(text, head.marks), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
-    out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x)));
+    if (rank) return orders(text.split('\n').map((l) => l.trim()).filter(Boolean));
+    if (job() === 'gap' && !text.includes(GAP)) return toast('Put ' + GAP + ' where the word is missing.');
+    show(text);
   };
   if (isImage() || isSound()) {   // an image or a sound to test: chosen from a file or recorded, made small here, answered here
-    const file = el('input'), shown = el('div', 'item'); file.type = 'file'; file.accept = isSound() ? 'audio/*' : 'image/*'; file.hidden = true;
-    const ask = (t) => { if (!t) return; shown.replaceChildren(itemView(t, 128)); const x = feat(t), cell = (label, ans, cls) => { const d = el('div', cls); d.append(el('small', null, label), el('b', null, names[ans])); return d; };
-      out.replaceChildren(cell('Your model', place(head, x), 'mine'), cell('Untrained', place(untrainedHead(DIMS, K()), x))); };
-    file.onchange = async () => { ask((await filesOf([...file.files].slice(0, 1)))[0]); file.value = ''; };
-    const row = el('div', 'row'); if (isSound()) row.append(recordButton(ask));
-    row.append(button(isSound() ? 'Choose a sound file' : 'Choose an image', 'btn' + (isSound() ? '' : ' go'), () => file.click()), file); box.append(row, shown, out); return;
+    const file = el('input'), shown = el('div', 'item'); file.type = 'file'; file.accept = isSound() ? 'audio/*' : 'image/*'; file.hidden = true; file.multiple = rank;
+    const got = []; const ask = (t) => { if (!t) return; if (rank) { got.push(t); if (got.length > 1) orders(got); else shown.replaceChildren(itemView(t, 128)); return; } shown.replaceChildren(itemView(t, 128)); show(t); };
+    file.onchange = async () => { for (const t of await filesOf([...file.files].slice(0, rank ? 40 : 1))) ask(t); file.value = ''; };
+    const row = el('div', 'row'); if (isSound()) row.append(recordButton((t) => ask([t].flat()[0])));
+    row.append(button(isSound() ? 'Choose a sound file' : rank ? 'Choose images' : 'Choose an image', 'btn' + (isSound() ? '' : ' go'), () => file.click()), file); box.append(row, shown, out); return;
   }
   box.append(a); if (two) box.append(b);
-  const row = el('div', 'row'); row.append(button('Answer', 'btn go', run)); box.append(row, out);
+  const row = el('div', 'row'); row.append(button(rank ? 'Put in order' : 'Answer', 'btn go', run)); box.append(row, out);
 }
 
 // ---------- download: only a model that passed ----------
@@ -472,7 +565,7 @@ const LOCKED = 'Not yet: the model has not passed. Key until the slate says Pass
 function exportSheet() {
   const box = $('exportSheet'); box.replaceChildren(el('h2', null, 'Download'));
   const ok = passes(), m = doc.model;
-  box.append(el('p', null, ok ? 'Trained on ' + m.measured.keys + ' keys. On keys it was not trained on it agreed ' + pct(m.measured.trained) + ' of the time; always giving your commonest key agreed ' + pct(m.measured.majority) + ', and the same model untrained ' + pct(m.measured.untrained) + '. The files hold what it learnt, never your keys or your texts.'
+  box.append(el('p', null, ok ? 'Trained on ' + m.measured.keys + (job() === 'rank' ? ' comparisons (a key of “cannot tell” teaches no order)' : ' keys') + '. On keys it was not trained on it agreed ' + pct(m.measured.trained) + ' of the time; ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' agreed ' + pct(m.measured.majority) + ', and the same model untrained ' + pct(m.measured.untrained) + '. The files hold what it learnt, never your keys or your texts.'
     : 'Three ways to take the model with you: the model file, a page that runs it in any browser with nothing to install, and code for a program. Each is made only once the model has passed.'));
   const row = el('div', 'row');
   for (const [label, fn] of [['Try it', showTry], ['Share', share], ['Model file', saveModel], ['Page', savePage], ['Code', saveCode]]) {
@@ -489,13 +582,16 @@ function save(text, name, type) { const a = el('a'); a.href = URL.createObjectUR
 function modelObject() {
   return {
     format: 'NSMnum model', made_with: 'ek-ungli ' + VERSION, name: doc.name || 'Unnamed model', about: doc.about, blocks: doc.slots,
-    answers: kinds().map((k) => k.trim()), none: 'The place after the answers is none, which code reads as don’t know.',
+    job: job(), answers: kinds().map((k) => k.trim()), none: 'The place after the answers is none, which code reads as don’t know.',
+    code_does: { one: 'takes the highest number, and says unsure where it does not stand clear of the rest', gap: 'takes the word with the highest number, and says unsure where it does not stand clear of the rest', several: 'keeps every answer whose number is above zero', span: 'takes the run of words with the highest total', rank: 'puts the highest number first' }[job()],
     starts_from: fromEncoder() ? 'a frozen image encoder, DINOv2-small (Meta, Apache-2.0), unchanged; only the head was learnt from the keys' : 'nothing: every weight was learnt from the keys',
     reads: ['numbers', 'a window of sensor readings'].includes(doc.slots.reads) ? 'Each row of numbers becomes ' + DIMS + ' counts of how big each number is, how each changes from the one before, and how the last compares with the rest, placed by a hash and scaled to length one (features() in the code).'
       : isImage() && fromEncoder() ? 'Each image is placed whole on a white square of 224 by 224 pixels and read by a frozen image encoder, DINOv2-small (Meta, Apache-2.0), which gives 384 numbers; the head reads those, scaled to length one (encoder/encoder.js and features() in the code).'
       : isImage() ? 'Each image is shrunk to ' + SIDE + ' by ' + SIDE + ' colour pixels on white (imageText() in the code), and becomes ' + DIMS + ' counts of the brightness, colour and edge directions in each of sixteen parts, and of how much of it is white page and how much is edge, placed by a hash and scaled to length one (features() in the code).'
       : doc.slots.reads === 'codes' ? 'Each code becomes ' + DIMS + ' counts of the code and each of its beginnings, placed by a hash and scaled to length one (features() in the code).'
       : isSound() ? 'Each sound is cut to its loudest second, in one channel at ' + RATE + ' samples a second (soundText() in the code), and becomes ' + DIMS + ' counts of how loud each of sixteen bands of pitch is in each eighth of the second and over the whole of it, which band is loudest as the second goes by, and how much of the second has sound in it, placed by a hash and scaled to length one (features() in the code).'
+      : job() === 'gap' ? 'The words on each side of the gap, each with how far it stands from it, become ' + DIMS + ' counts, placed by a hash and scaled to length one (gapFeatures() in the code).'
+      : job() === 'span' ? 'Each word becomes ' + DIMS + ' counts of itself, the words beside it and the three-letter pieces inside it, placed by a hash and scaled to length one (wordRows() in the code).'
       : 'Each text becomes ' + DIMS + ' counts of its words, its pairs of neighbouring words and the three-letter pieces inside its words, placed by a hash and scaled to length one (hashed() in the code). Two sentences are given as one text with a line break between them.',
     head: doc.model.head, measured: doc.model.measured, trained_on: doc.model.trainedOn,
     keys: 'The keys stay with the person who keyed them; this file holds only what was learnt from them.',
@@ -506,7 +602,7 @@ function modelObject() {
 async function share() {
   const m = modelObject();
   let link;
-  try { link = new URL('run.html', location.href).href + '#m=' + await pack({ name: m.name, about: m.about, answers: m.answers, reads: doc.slots.reads, starts: doc.slots['starts from'], measured: m.measured, head: m.head }); }
+  try { link = new URL('run.html', location.href).href + '#m=' + await pack({ name: m.name, about: m.about, answers: m.answers, reads: doc.slots.reads, starts: doc.slots['starts from'], job: m.job, measured: m.measured, head: m.head }); }
   catch (e) { return toast('This browser cannot make a share link; send the Model file instead.'); }
   const long = link.length > 60000;
   dialog((box) => {
@@ -525,17 +621,34 @@ function saveModel() { const t = JSON.stringify(modelObject()); save(t, fileName
 function moduleText() {
   const m = modelObject();
   return `// ${m.name}: an NSMnum made in ek-ungli ${VERSION} (https://ek-ungli.koher.app/).
-// answer(text) gives one of MODEL.answers (${m.answers.join(', ')}), or null for none, which code reads as don't know.
-// For two sentences, answer(first, second). Runs in a browser or in Node, with nothing to install.
+// ${GIVES[m.job]}
+// read(text) gives the answer as numbers: a place in MODEL.answers, places, a run of words, or a number.
+// Runs in a browser or in Node, with nothing to install.
 ${MODELJS}
 export const MODEL = ${JSON.stringify(m)};
-export function answer(text, second) {
-  const p = place(MODEL.head, features(MODEL.blocks.reads, second == null ? String(text) : text + '\\n' + second, MODEL.blocks['starts from'], MODEL.head.marks));
-  return p < MODEL.answers.length ? MODEL.answers[p] : null;
-}
+export const read = (text) => answerOf(MODEL.job, MODEL.head, MODEL.blocks.reads, String(text), MODEL.blocks['starts from']);
+${ANSWERS[m.job]}
 `;
 }
+const GIVES = {
+  one: 'answer(text) gives one of MODEL.answers, or null for none and for unsure, which code reads as don\u2019t know. For two sentences, answer(first, second).',
+  gap: 'answer(text), with ____ where the word is missing, gives one of MODEL.answers, or null for none and for unsure.',
+  several: 'answer(text) gives a list of the MODEL.answers that fit, empty when none does.',
+  span: 'answer(text) gives the words it points at, or null when there is nothing to point at.',
+  rank: 'answer(text) gives a number; order(texts) gives the texts with the highest number first.',
+};
+const one = `export function answer(text, second) { const a = read(second == null ? text : text + '\\n' + second); return a.unsure || a.place >= MODEL.answers.length ? null : MODEL.answers[a.place]; }`;
+const ANSWERS = {
+  one, gap: one,
+  several: `export const answer = (text) => read(text).places.map((p) => MODEL.answers[p]);`,
+  span: `export function answer(text) { const { run } = read(text); return run && tokens(text).slice(run[0], run[1] + 1).join(' '); }`,
+  rank: `export const answer = (text) => read(text).number;\nexport const order = (texts) => [...texts].sort((a, b) => answer(b) - answer(a));`,
+};
 function saveCode() { const t = moduleText(); save(t, fileName('.js', t), 'text/javascript'); }
+const IT = {
+  one: (a) => 'It answers with one of: ' + a.join(', ') + '; or none, which means don’t know; or unsure, with its nearest guess.', gap: (a) => 'Write ____ where a word is missing, and it puts in one of: ' + a.join(', ') + '; or none.',
+  several: (a) => 'It answers with every one of these that fits, or none: ' + a.join(', ') + '.', span: (a) => 'It points at ' + a[0] + ', or at nothing.', rank: (a) => 'Write one a line, and it puts them in order, ' + a[0] + ' first.',
+};
 function savePage() {
   const m = modelObject(), two = doc.slots.reads === 'two sentences', esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const t = `<!doctype html>
@@ -549,13 +662,14 @@ h1{font:700 30px/1.15 "Kalam","Segoe Print",cursive;margin:0 0 6px}
 textarea{width:100%;box-sizing:border-box;min-height:90px;border:1px solid #8e9a94;border-radius:8px;padding:10px;font:inherit;background:#2e3d3a;color:#efeee6;margin-bottom:8px}
 button{font:inherit;border:0;border-radius:999px;padding:7px 18px;background:#efeee6;color:#243230;cursor:pointer}
 #out{font:400 26px/1.3 "Kalam","Segoe Print",cursive;margin:14px 0 0;color:#e6cf4e;min-height:1.3em}
+#out{white-space:pre-line}
 p.small{color:#56605c;font-size:14px}
 </style></head><body><main>
 <h1>${esc(m.name)}</h1>
 ${m.about ? `<p>${esc(m.about)}</p>` : ''}
-<p class="small">It answers with one of: ${m.answers.map(esc).join(', ')}; or none, which means don’t know. On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. It runs on this device; nothing is sent anywhere.</p>
+<p class="small">${esc(IT[m.job](m.answers))} On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. It runs on this device, and what you give it is not sent anywhere.${fromEncoder() ? ' It needs the internet, to fetch the image encoder.' : ''}</p>
 <div class="slate">
-${isSound() ? '<input id="a" type="file" accept="audio/*" capture aria-label="A sound: record one, or choose a file">' : isImage() ? '<input id="a" type="file" accept="image/*" aria-label="An image">' : `<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : 'Paste or write a ' + unit()}"></textarea>`}
+${isSound() ? '<input id="a" type="file" accept="audio/*" capture aria-label="A sound: record one, or choose a file">' : isImage() ? '<input id="a" type="file" accept="image/*" aria-label="An image">' : `<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : m.job === 'rank' ? 'One a line' : m.job === 'gap' ? 'A sentence with ' + GAP + ' in it' : 'Paste or write a ' + unit()}"></textarea>`}
 ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sentence"></textarea>' : ''}
 <button id="go" type="button">Answer</button>
 <p id="out" aria-live="polite"></p>
@@ -565,7 +679,14 @@ ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sente
 <script type="module">
 ${moduleText().replace(/<\/script/gi, '<\\/script')}
 const b = document.getElementById('b');
-document.getElementById('go').onclick = async () => { const a = document.getElementById('a'), r = a.type === 'file' ? (a.files[0] ? answer(await (MODEL.blocks['starts from'] === 'a frozen image encoder' ? (await import('https://ek-ungli.koher.app/encoder/encoder.js')).encodedPicture : isSoundRead(MODEL.blocks.reads) ? soundOf : pictureOf)(a.files[0])) : undefined) : answer(a.value, b ? b.value : undefined); if (r !== undefined) document.getElementById('out').textContent = r === null ? 'none: don’t know' : r; };
+const say = (t) => inWords(MODEL.job, MODEL.answers, t, read(t));
+document.getElementById('go').onclick = async () => {
+  const a = document.getElementById('a'), out = document.getElementById('out');
+  if (a.type === 'file') { if (a.files[0]) out.textContent = say(await (MODEL.blocks['starts from'] === 'a frozen image encoder' ? (await import('https://ek-ungli.koher.app/encoder/encoder.js')).encodedPicture : isSoundRead(MODEL.blocks.reads) ? soundOf : pictureOf)(a.files[0])); }
+  else if (!a.value.trim()) out.textContent = 'Write something first.';
+  else if (MODEL.job === 'rank') out.textContent = a.value.split('\\n').map((t) => t.trim()).filter(Boolean).sort((x, y) => read(y).number - read(x).number).map((t, i) => (i + 1) + '. ' + t).join('\\n');
+  else out.textContent = say(b ? a.value + '\\n' + b.value : a.value);
+};
 </script>
 </body></html>
 `;
@@ -575,17 +696,27 @@ document.getElementById('go').onclick = async () => { const a = document.getElem
 function showTry() {
   dialog((box) => {
     const keyed = new Set(keysNow().map((k) => k.id)), fresh = items().filter((i) => !keyed.has(i.id)), list = fresh.length ? fresh : items();
-    const blankHead = untrainedHead(DIMS, K()), names = [...kinds(), 'none'];
-    const rows = list.map((i) => { const x = feat(i.text, doc.model.head.marks); return { text: i.text, before: place(blankHead, x), after: place(doc.model.head, x) }; });
+    const none = blankHead(DIMS, K(), job()), num = (h, t) => says(h, t).number;
+    if (job() === 'rank') {
+      const sorted = (h) => list.map((i) => [i.text, num(h, i.text)]).sort((p, q) => q[1] - p[1]), before = sorted(none), after = sorted(doc.model.head);
+      box.append(el('h2', null, 'Untrained and trained'), el('p', null, 'The ' + units(list.length) + ' of your texts, put in order by the same model twice, ' + doc.ask.trim() + ' first: once untrained, once trained on your comparisons.'));
+      const tb = el('table', 'try'), h = el('tr'); ['', 'Untrained', 'Trained'].forEach((x) => h.append(el('th', null, x))); tb.append(h);
+      const cell = (t) => { const d = el('td'); d.append(isFile(t) ? itemView(t, 48) : t); return d; };
+      after.slice(0, 40).forEach((r, i) => { const tr = el('tr'); tr.append(el('td', null, String(i + 1)), cell(before[i][0]), cell(r[0])); tb.append(tr); });
+      box.append(tb); if (after.length > 40) box.append(el('p', 'count-paper', 'The first 40 are shown.')); return;
+    }
+    const rows = list.map((i) => ({ text: i.text, before: told(i.text, says(none, i.text)), after: told(i.text, says(doc.model.head, i.text)) }));
     const differ = rows.filter((r) => r.before !== r.after).length;
     box.append(el('h2', null, 'Untrained and trained'), el('p', null, (fresh.length ? 'The ' + units(rows.length) + ' of your texts you have not keyed' : 'Every item of your texts is keyed, so these are the keyed ones') + ', answered by the same model twice: once untrained, once trained on your keys.'));
     box.append(el('p', 'count-paper', 'They give different answers for ' + differ + ' of ' + rows.length + '.'));
-    const tally = (k) => names.map((_, c) => rows.filter((r) => r[k] === c).length);
-    const tb = el('table', 'try'), head = el('tr'); ['', 'Untrained', 'Trained'].forEach((h) => head.append(el('th', null, h))); tb.append(head);
-    names.forEach((n, c) => { const r = el('tr'); r.append(el('td', null, n), el('td', null, String(tally('before')[c])), el('td', null, String(tally('after')[c]))); tb.append(r); });
-    box.append(tb);
+    if (job() !== 'span') {   // how many of each answer; an unsure one is counted as unsure
+      const short = (v) => (v.startsWith('unsure') ? 'unsure' : v), names = [...new Set(rows.flatMap((r) => [short(r.after), short(r.before)]))].sort();
+      const tb = el('table', 'try'), head = el('tr'); ['', 'Untrained', 'Trained'].forEach((h) => head.append(el('th', null, h))); tb.append(head);
+      for (const n of names) { const r = el('tr'); r.append(el('td', null, n), ...['before', 'after'].map((k) => el('td', null, String(rows.filter((x) => short(x[k]) === n).length)))); tb.append(r); }
+      box.append(tb);
+    }
     const t2 = el('table', 'try'), h2 = el('tr'); [unit()[0].toUpperCase() + unit().slice(1), 'Untrained', 'Trained'].forEach((h) => h2.append(el('th', null, h))); t2.append(h2);
-    for (const r of rows.slice(0, 40)) { const tr = el('tr'), first = el('td'); first.append(isFile(r.text) ? itemView(r.text, 48) : r.text.replace('\n', ' / ')); tr.append(first, el('td', null, names[r.before]), el('td', r.before !== r.after ? 'diff' : null, names[r.after])); t2.append(tr); }
+    for (const r of rows.slice(0, 40)) { const tr = el('tr'), first = el('td'); first.append(isFile(r.text) ? itemView(r.text, 48) : r.text.replace('\n', ' / ')); tr.append(first, el('td', null, r.before), el('td', r.before !== r.after ? 'diff' : null, r.after)); t2.append(tr); }
     box.append(t2);
     if (rows.length > 40) box.append(el('p', 'count-paper', 'The first 40 are shown.'));
   });
@@ -613,14 +744,14 @@ function reading() {
   const r = $('reading'); r.replaceChildren(el('h2', null, 'Reading'));
   const missing = ESSENTIAL.filter((p) => !doc.slots[p]);
   r.append(el('p', 'sub', missing.length ? 'Still empty: ' + missing.join(', ') + '.' : 'Every slot is filled.'));
-  const gives = ['reads', 'does', 'answers with'].filter((k) => doc.slots[k]).map((k) => block(k, doc.slots[k]).gives).filter(Boolean);
-  if (gives.length) r.append(el('p', 'gives', gives.join(' ') + ' Code checks every answer and decides what follows; none counts as don’t know.'));
-  const odd = (doc.slots.does === 'matches' && doc.slots['answers with'] && doc.slots['answers with'] !== 'an item') ? '“matches” answers with an item from a list written in advance; the slots say otherwise.'
+  const gives = ['reads', 'does', 'answers with'].filter((k) => doc.slots[k] && !(k === 'answers with' && job() === 'rank')).map((k) => block(k, doc.slots[k]).gives).filter(Boolean);
+  if (gives.length) r.append(el('p', 'gives', gives.join(' ') + (job() === 'rank' ? ' What follows from the order is for code or a person to decide.' : ' Code checks every answer and decides what follows; none counts as don’t know.')));
+  const odd = clash() ? clash() : (doc.slots.does === 'matches' && doc.slots['answers with'] && doc.slots['answers with'] !== 'an item') ? '“matches” answers with an item from a list written in advance; the slots say otherwise.'
     : (doc.slots.does === 'sorts' && doc.slots['answers with'] === 'an item') ? '“sorts” answers with a kind, or yes or no; “an item” goes with “matches”.'
     : (() => { const [k, v] = Object.entries(doc.slots).find(([k, v]) => k !== 'reads' && v && !fitsRead(block(k, v))) || []; return v ? '“' + v + '” does not go with “' + doc.slots.reads + '”. Drag another block onto “' + k + '”.' : null; })();
   if (odd) r.append(el('p', 'warn', odd));
-  r.append(el('h3', null, 'What it starts from'), el('p', null, fromEncoder() ? 'A frozen image encoder, DINOv2-small (Meta, Apache-2.0), trained by Meta on images only. It turns each image into 384 numbers, and your model learns one weight for each number and each answer, from your keys. The encoder is not changed.' : 'Nothing: no trained model is under it. Each ' + unit() + ' becomes ' + DIMS.toLocaleString('en-GB') + ' counts of ' + (isSound() ? 'how loud each band of pitch is in each eighth of its loudest second, which band is loudest as the second goes by, and how much of it has sound' : isImage() ? 'the brightness, colour and edges in each part of a small copy of the image' : doc.slots.reads === 'codes' ? 'the code and each of its beginnings' : NOT_TEXT.includes(doc.slots.reads) ? 'how big each number is, how each changes from the one before, and how the last compares with the rest' : 'its words, its pairs of neighbouring words and the three-letter pieces inside its words') + ', and the model learns one weight for each count and each answer, from your keys alone. It writes nothing; it only gives an answer from the list.'));
-  r.append(el('h3', null, 'How it is tested'), el('p', null, 'On your own keys, given blind: ' + FOLDS + ' rounds, each keeping a fifth of your keys out of training and asking the model about them. It is compared with always giving your commonest key, and with the same model untrained.'));
+  r.append(el('h3', null, 'What it starts from'), el('p', null, fromEncoder() ? 'A frozen image encoder, DINOv2-small (Meta, Apache-2.0), trained by Meta on images only. It turns each image into 384 numbers, and your model learns one weight for each number and each answer, from your keys. The encoder is not changed.' : 'Nothing: no trained model is under it. Each ' + unit() + ' becomes ' + DIMS.toLocaleString('en-GB') + ' counts of ' + (isSound() ? 'how loud each band of pitch is in each eighth of its loudest second, which band is loudest as the second goes by, and how much of it has sound' : isImage() ? 'the brightness, colour and edges in each part of a small copy of the image' : doc.slots.reads === 'codes' ? 'the code and each of its beginnings' : NOT_TEXT.includes(doc.slots.reads) ? 'how big each number is, how each changes from the one before, and how the last compares with the rest' : 'its words, its pairs of neighbouring words and the three-letter pieces inside its words') + ', and the model learns one weight for each count and each answer, from your keys alone. It writes nothing: ' + ({ rank: 'it gives a number, and code puts the numbers in order.', span: 'it gives each word a number, and code takes the run of words with the highest total.', several: 'it gives each answer a number, and code keeps those above zero.' }[job()] || 'it only gives an answer from the list.')));
+  r.append(el('h3', null, 'How it is tested'), el('p', null, 'On your own keys, given blind: ' + FOLDS + ' rounds, each keeping a fifth of your keys out of training and asking the model about them; ' + (job() === 'rank' ? 'an item kept out of one comparison is kept out of all' : 'with keys from ' + GATE.minSources + ' texts or more, whole texts are kept out together') + '. It is compared with ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ', and with the same model untrained.'));
   if (doc.unplaced.length) { r.append(el('h3', null, 'Not on this page')); for (const [k, v, from] of doc.unplaced) r.append(el('p', 'sub', from + '’s record has “' + v + '” for ' + k + '. ek-ungli has no block for it; ungli lays it out.')); }
   const near = nearest();
   r.append(el('h3', null, 'Nearest NSMnum already built'));
@@ -632,13 +763,13 @@ function reading() {
 
 // ---------- the spec and the files ----------
 function spec() {
-  const keys = keysNow(), counts = keyCounts(keys, K()), L = ['# ' + (doc.name || 'Unnamed model'), ''];
+  const keys = keysNow(), counts = countsNow(keys), L = ['# ' + (doc.name || 'Unnamed model'), ''];
   if (doc.about) L.push(doc.about, '');
   L.push('One NSMnum, laid out in ek-ungli ' + VERSION + ' on the NSMnum syntax (https://syntax.prayasabhinav.net/nsmnum/).', '', '## Blocks', '');
   for (const t of PARTS) L.push('- **' + t.name + '**: ' + (doc.slots[t.name] || '(empty)'));
-  L.push('', '## Answers', '', ...kinds().map((k, i) => (i + 1) + '. ' + (k.trim() || '(unnamed)')), '0. none: don’t know', '');
-  L.push('## Texts and keys', '', doc.texts.length + ' texts, cut into ' + units(items().length) + '. ' + keys.length + ' keys: ' + kinds().map((k, i) => (k.trim() || 'answer ' + (i + 1)) + ' ' + counts.perKind[i]).join(', ') + ', none ' + counts.none + '.', '');
-  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', the commonest key ' + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed.' : 'Not passed yet.', '');
+  L.push('', '## Answers', '', ...kinds().map((k, i) => (i + 1) + '. ' + (k.trim() || '(unnamed)')), ...(asks() ? [] : ['0. none: don’t know']), '');
+  L.push('## Texts and keys', '', doc.texts.length + ' texts, cut into ' + units(items().length) + '. ' + keys.length + ' keys: ' + countNames().map((k, i) => k + ' ' + counts.perKind[i]).join(', ') + ', none ' + counts.none + '.', '');
+  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', ' + (EASY[job()] ? 'guessing ' : 'the commonest key ') + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed.' : 'Not passed yet.', '');
   return L.join('\n');
 }
 
@@ -703,10 +834,10 @@ function showModels() {
 const PLATE = (inner) => `<svg viewBox="0 0 150 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="150" height="90" rx="8" fill="#4a3b2c"/><rect x="5" y="5" width="140" height="80" rx="5" fill="#243230"/>${inner}</svg>`;
 const HOW = [
   [PLATE('<rect x="18" y="22" width="44" height="16" rx="3" fill="#efeee6"/><rect x="84" y="40" width="50" height="30" rx="4" fill="none" stroke="#e6cf4e" stroke-width="2" stroke-dasharray="4 3"/><path d="M62 34 Q78 34 86 48" fill="none" stroke="#b8c0ba" stroke-width="1.6"/>'), 'Drag a block onto each slot of the slate. Blocks are placed only by dragging; a click places nothing.'],
-  [PLATE('<text x="20" y="38" font-family="Kalam,cursive" font-size="16" fill="#efeee6">1 rain</text><text x="20" y="60" font-family="Kalam,cursive" font-size="16" fill="#efeee6">2 exam</text><text x="20" y="80" font-family="Kalam,cursive" font-size="12" fill="#8e9a94">0 none</text>'), 'Name its answers. Every answer can also be none, which code reads as don’t know.'],
+  [PLATE('<text x="20" y="38" font-family="Kalam,cursive" font-size="16" fill="#efeee6">1 rain</text><text x="20" y="60" font-family="Kalam,cursive" font-size="16" fill="#efeee6">2 exam</text><text x="20" y="80" font-family="Kalam,cursive" font-size="12" fill="#8e9a94">0 none</text>'), 'Name its answers, or say what it should rank by or point at. It can also answer none, which code reads as don’t know.'],
   [PLATE('<path d="M24 24h100M24 38h86M24 52h96M24 66h60" stroke="#b8c0ba" stroke-width="3" stroke-linecap="round"/>'), 'Bring your own texts. They are cut into what the model reads, and they stay in this browser.'],
   [PLATE('<path d="M30 22v44M40 22v44M50 22v44M60 22v44" stroke="#efeee6" stroke-width="3" stroke-linecap="round"/><path d="M24 58L68 28" stroke="#e6cf4e" stroke-width="3" stroke-linecap="round"/><path d="M90 22v44M100 22v44" stroke="#8e9a94" stroke-width="2" stroke-dasharray="3 4"/>'), 'Key items one at a time on a blind sheet, by pressing an answer. The model is trained here on your keys alone, and checked on keys it was not trained on.'],
-  [PLATE('<rect x="22" y="28" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="28" width="80" height="10" rx="5" fill="#e6cf4e"/><rect x="22" y="48" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="48" width="38" height="10" rx="5" fill="#b8c0ba"/>'), 'Once it is at least 20 points above always giving your commonest key, and above the same model untrained, on keys it was not trained on, download it: a model file, a page that runs it, or code.'],
+  [PLATE('<rect x="22" y="28" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="28" width="80" height="10" rx="5" fill="#e6cf4e"/><rect x="22" y="48" width="96" height="10" rx="5" fill="#3b4c48"/><rect x="22" y="48" width="38" height="10" rx="5" fill="#b8c0ba"/>'), 'Once it is at least 20 points above guessing, such as always giving your commonest key, and above the same model untrained, on keys it was not trained on, download it: a model file, a page that runs it, or code.'],
 ];
 // Help: the whole guide (help/help.md, made into HTML at build time), with its contents at the top; #help opens it (the class
 // area links here). His words, 1 December 2026: "make detailed help menu and help content for taali and ek-ungli".
@@ -726,10 +857,10 @@ function showHelp() {
 }
 function showHow() {
   dialog((box) => {
-    box.append(el('h2', null, 'How it works'), el('p', null, 'ek-ungli makes one NSMnum: a narrow small model that answers with one of a few kinds, or with none, and leaves the decision to code. It starts from nothing and learns only from your keys. Nothing you bring or key leaves this browser.'));
+    box.append(el('h2', null, 'How it works'), el('p', null, 'ek-ungli makes one NSMnum: a narrow small model that does one job (it sorts, ranks, points at words, fills a gap or matches), answers with a number, and leaves the decision to code. It learns only from your keys. It starts from nothing, unless you choose the ready-made image encoder for it to start from. Nothing you bring or key leaves this browser.'));
     const ol = el('ol', 'steps');
     for (const [svg, text] of HOW) { const li = el('li'); li.innerHTML = svg; li.append(el('p', null, text)); ol.append(li); }
-    box.append(ol, el('p', null, 'The gate: at least ' + GATE.minKeys + ' keys, at least ' + GATE.minPerKind + ' for each answer, and agreement on held-out keys at least ' + Math.round(GATE.overMajority * 100) + ' points above always giving your commonest key and above the same model untrained.'));
+    box.append(ol, el('p', null, 'The gate: at least ' + GATE.minKeys + ' keys, at least ' + GATE.minPerKind + ' for each answer, and agreement on held-out keys at least ' + Math.round(GATE.overMajority * 100) + ' points above guessing, such as always giving your commonest key, and above the same model untrained.'));
   });
   try { localStorage.setItem('ek-ungli-seen', '1'); } catch (e) {}
 }
@@ -758,6 +889,7 @@ $('veil').onclick = (e) => { if (e.target === $('veil')) close(); };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') return close();
   if ($('veil').hidden || !$('sheet') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Enter' && (e.target.dataset?.press || e.target.classList?.contains('word') || e.target.tagName === 'SUMMARY')) return;   // Enter on a button presses that button
   [...$('sheet').querySelectorAll('[data-press]')].find((b) => b.dataset.press === e.key.toLowerCase())?.click();
 });
 

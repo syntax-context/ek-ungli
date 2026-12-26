@@ -1,6 +1,6 @@
 # How to use ek-ungli
 
-ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model. It reads text (a sentence, two sentences or a passage) or something that is not text: a row of numbers, a window of sensor readings, codes, an image such as a photograph or a diagram, or a second of sound such as a spoken word. It answers with one of a few answers you name, or with none, which code reads as *don't know*. It never writes text. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it passes the gate in step 5, which checks it against keys it was not trained on.
+ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model. It reads text (a sentence, two sentences or a passage) or something that is not text: a row of numbers, a window of sensor readings, codes, an image such as a photograph or a diagram, or a second of sound such as a spoken word. It does one job with what it reads: it sorts it, matches it to a list, ranks it, points at words in it, or fills a gap in it. It answers with a number, or with none, which code reads as *don't know*. It never writes text. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it passes the gate in step 5, which checks it against keys it was not trained on.
 
 This guide goes through the page in the order you use it. It is the page's **Help** menu, and it can be downloaded as a designed PDF with pictures of every part: https://ek-ungli.koher.app/ek-ungli-help.pdf
 
@@ -18,20 +18,30 @@ On a phone the blocks sit in a tray along the bottom of the screen, so a block a
 
 Drag a block onto its slot. Blocks are placed only by dragging: a click or a tap places nothing. With a finger, press on the block, move it onto the slot and lift. The page scrolls under your finger when you hold it near the top of the screen, or near the tray's edge on a phone. A block dropped on a slot it does not belong to is refused, and a message says which slot it belongs in. The **×** on a filled slot takes the block off.
 
-Six slots must be filled, and one of them is already filled for you: **learns from** is fixed to *your own keys*. The two dotted slots, **data comes from** and **how many**, are optional; they say where your texts come from and how many examples you expect, and the reading uses them.
+Six slots must be filled, and one of them is already filled for you: **learns from** always holds your own keys, or, when the model ranks, *comparisons you made*. The two dotted slots, **data comes from** and **how many**, are optional; they say where your texts come from and how many examples you expect, and the reading uses them.
 
 | Slot | What it decides | Its blocks |
 |---|---|---|
-| does | the one thing the model does | sorts, matches; for sound, spots and tells sounds apart |
+| does | the one thing the model does | sorts, ranks, matches; for text, also points and fills a gap; for sound, spots and tells sounds apart |
 | reads | what goes into the model each time it answers | a sentence, two sentences, a passage, numbers, a window of sensor readings, codes, an image, a spoken word, a short sound, a second of sound |
-| answers with | what comes out | a kind, yes or no, an item |
+| answers with | what comes out | a kind, several kinds, yes or no, an item, a span, a number |
 | starts from | the trained model it begins from | nothing; for an image, also a frozen image encoder |
-| learns from | where its right answers come from | your own keys (fixed) |
+| learns from | where its right answers come from | your own keys, or, when it ranks, comparisons you made (fixed) |
 | runs on | where it answers once trained | a phone's browser, a small server, a Raspberry Pi 5 |
 | data comes from | where your examples come from (optional) | texts people wrote, your own writing, rows code made from templates; for sound, recordings made for it, sounds people published, sounds code made |
 | how many | how many examples (optional) | a few dozen, a few hundred, a few thousand |
 
 The blocks follow **reads**. Once a reads block is on the slate, the other groups show only the blocks that go with it: a sound model is offered *spots* and *tells sounds apart*, not *sorts*. If a block already on the slate does not go with the reads block, the reading says so.
+
+They follow **does** as well, because each job has its own kind of answer. If the two do not go together, the reading names the block to change.
+
+| Job | Blocks | What you do for each item | What comes back |
+|---|---|---|---|
+| One answer | sorts with *a kind* or *yes or no*; matches with *an item* | press one answer | that answer, unsure, or none |
+| Several answers | sorts with *several kinds* | press every answer that fits, then **Enter** | every answer that fits, or none |
+| Pointing | points with *a span* | press the first word and the last, then **Enter** | those words, copied out of the text, or nothing |
+| Ranking | ranks with *a number* | see two items and press the one that comes first | your items in order |
+| Filling a gap | fills a gap with *an item* | see a sentence with one word taken out and press the word you would put there | a word from your list, unsure, or none |
 
 Every block has a **?**. It opens what the block means, in the syntax's own words, with a drawing in chalk. The **?** never places the block.
 
@@ -41,7 +51,9 @@ Every block has a **?**. It opens what the block means, in the syntax's own word
 
 ## 2. Name its answers
 
-Under **Its answers**, name what the model answers with. For *a kind*, name two to six kinds, such as *deadline* and *venue change*. For *an item*, write the list it matches against, two to eight items. For *yes or no*, the two answers are fixed. Every model can also answer **none**, numbered 0, which code reads as *don't know*.
+Under **Its answers**, name what the model answers with. For *a kind*, name two to six kinds, such as *deadline* and *venue change*. For *an item*, write the list it matches against, two to eight items. For *yes or no*, the two answers are fixed. Every model except one that ranks can also answer **none**, numbered 0, which code reads as *don't know*.
+
+For *several kinds*, name two to six, and an item may get more than one of them. For *fills a gap*, write the list of words the gap may take, such as *in*, *on* and *at*; your texts are then cut into the sentences that use one of them, with that word taken out. A model that points or ranks has no list of answers. Instead you finish one phrase: what it should point at (*how long they waited*), or what puts one item before another (*more urgent*).
 
 Each answer needs a name of its own. Removing an answer that has keys asks once, then removes its keys too. The answers after it each take the number one lower and keep their own keys.
 
@@ -51,6 +63,8 @@ Under **Your texts**, press **Add texts** and paste a text, or open one or more 
 
 An image model can start from **nothing**, reading the brightness, colours and edges of that small copy, or from **a frozen image encoder**, DINOv2-small (Meta, Apache-2.0), which turns each image into 384 numbers. Frozen means it is used as it is: your keys never change it, and only the weights after it are learnt from them. The encoder is downloaded once, about 40 MB, from ek-ungli itself. With the encoder chosen, the slate also shows how the same keys do from nothing, so you can see what the encoder adds. For clean drawings, starting from nothing is often enough. Trained on 72 diagrams drawn by code and tested on 36 real charts and diagrams, the model from nothing matched 18 and the encoder 34.
 
+Bring what each person wrote or said as a text of its own. If one person's sentences are in both the keys a model learns from and the keys it is checked on, it can pass by knowing how that person writes. With keys from five texts or more, ek-ungli keeps whole texts apart, so the check is always on texts the model has not read. With fewer than five it cannot, and the slate says so. A model that ranks is the exception, because each comparison joins two texts: there, an item kept out of one comparison is kept out of all of them.
+
 ek-ungli keeps up to 3,000 items. **Clear texts** removes the texts and keeps your keys.
 
 Keep the items you will test the model on out of ek-ungli altogether. Anything added here can be keyed and trained on.
@@ -59,13 +73,13 @@ A sound model takes one second of sound at a time instead of a text. Three reads
 
 ## 4. Key items
 
-Press **Key items**. The blind sheet shows one item at a time, in an order code shuffled, with no earlier key and no model's answer beside it. Press the number of the answer it should get, **0** for none, or **S** to skip it for now. On a phone, tap the answer's button. Nothing is typed.
+Press **Key items**. The blind sheet shows one item at a time, in an order code shuffled, with no earlier key and no model's answer beside it. Press the number of the answer it should get, **0** for none, or **S** to skip it for now. On a phone, tap the answer's button. Nothing is typed. For the other jobs, the sheet says at the top what to press. When the model ranks, press **0** if you cannot tell which of the two comes first; that key is counted, but it teaches no order.
 
 ![The blind sheet: one item, and a button for each answer, none and skip](img/sheet.png){width=62%}
 
 The tally on the slate counts your keys in fives, the fifth stroke in yellow, and the strokes still needed for the gate are drawn faint. Under it, the count says how many keys each answer has.
 
-**My keys** lists every key you have given, newest last. Change a key with its menu, or delete it. To change the wording of a keyed text, edit it in the list. It keeps its key, and the change is copied into your texts. To add a new one, write it in the row at the top, choose its key and press **Add**. An image or a sound cannot be rewritten; a sound has a **Play** button there. A key given again to the same item replaces the first. After a change the model trains again, and nothing can be downloaded until it passes again.
+**My keys** lists every key you have given, newest last. Change a key with its menu, or delete it. For several kinds, pointing and ranking, press **Key again**, which opens the item on the sheet. To change the wording of a keyed text, edit it in the list. It keeps its key, and the change is copied into your texts. To add a new one, write it in the row at the top, choose its key and press **Add**. An image or a sound cannot be rewritten; a sound has a **Play** button there. A key given again to the same item replaces the first. After a change the model trains again, and nothing can be downloaded until it passes again.
 
 ## 5. Train, and the gate
 
@@ -73,25 +87,29 @@ Once there are 30 keys, the model trains by itself after every five new keys, an
 
 Training measures the model on keys it was not trained on: five rounds, each keeping a fifth of your keys out of training and asking the model about them. Three bars show, as percentages, how often each agreed with those held-out keys: **your model**, **commonest key** (always giving the key you gave most) and **untrained** (the same model before it learnt anything).
 
+For several kinds, pointing and ranking, the second bar is **guessing**: the best that can be done without looking at the item, by giving every item the same answers, marking the same part of every text, or always taking the first, the second, the longer or the shorter of two. Agreement is counted differently there too. For several kinds and for pointing, it is how much you and the model both gave, out of all that either of you gave, so half an answer counts as half.
+
 ![The slate after training: the tally, the three bars and the verdict](img/keys.png){width=100%}
 
 The model **passes** when all of these hold:
 
 - at least 30 keys;
 - at least 5 keys for each answer;
-- your model's bar at least 20 points above the commonest key's;
+- your model's bar at least 20 points above the second bar;
 - at least 20 points above the untrained model's;
 - and, where some of your keys are none, at least 20 points above the commonest of the other answers on the keys that are not none. The slate gives both figures under the bars. A model can get every easy none right and guess the rest, and this is what catches it.
 
 Passing is not proof. With only 30 keys, a few models in a hundred that have learnt nothing still pass by luck, so key more than 30 when the answer matters.
 
-A model that passed before 26 December 2026 passed an easier check. It stays as it was, and **Train** checks it by this one.
+A model that passed before 26 December 2026 passed an easier check. It stays as it was, and **Train** checks it by this one. Models trained since then also read the whole of a passage; earlier ones read its first two lines.
 
-When it passes, the slate says **Passed** in yellow, and the downloads open. When it does not, the verdict says what is short: more keys, more keys for one answer, or not enough agreement. If the agreement is short, key more items, and key alike items alike. Some tasks never pass: the model counts words, word pairs and pieces of words, and a task whose answer is not in the words, such as whether an answer answers its question, cannot be learnt from them.
+A model that gives one answer, or fills a gap, can also say **unsure**. It says so when its answer is weak. ek-ungli sets the limit so that the answers the model does give are right about nine times in ten on the held-out keys. But the model must answer at least half of them, so it may be right less often than that. The slate says how many of the held-out keys it answered and how often those answers were right. Saying unsure never helps a model pass, because the bars count its nearest guess on every key. In a program, unsure comes back as nothing, as none does, so a person can take it from there.
+
+When it passes, the slate says **Passed** in yellow, and the downloads open. When it does not, the verdict says what is short: more keys, more keys for one answer, or not enough agreement. If the agreement is short, key more items, and give similar items the same key. Some tasks never pass: the model counts words, word pairs and pieces of words, and a task whose answer is not in the words, such as whether an answer answers its question, cannot be learnt from them.
 
 ## 6. Test it
 
-**Test it** appears once the model has been trained. Write or paste an item it has not seen and press **Answer**: it shows what **your model** answers and what the same model **untrained** answers. For *two sentences*, there are two boxes. If the model has not passed yet, Test it says so; it still answers, so you can see what your keys have taught so far.
+**Test it** appears once the model has been trained. Write or paste an item it has not seen and press **Answer**: it shows what **your model** answers and what the same model **untrained** answers. For *two sentences*, there are two boxes. For a model that ranks, write one item a line and press **Put in order**. For one that fills a gap, put four underscores where the word is missing. If the model has not passed yet, Test it says so; it still answers, so you can see what your keys have taught so far.
 
 ![Test it: a sentence the model has not seen, answered by your model and by the untrained one](img/test-it.png){width=100%}
 
@@ -106,8 +124,8 @@ Try your test items on it one at a time, and write each answer beside the answer
 Three files and a link, each made only once the model has passed. None of them holds your keys or your texts: they hold what the model learnt. **Share** makes the link; the next section says how.
 
 - **Model file** (`.nsmnum.json`): the model's blocks, answers, weights and measurements, to keep or to load into another program.
-- **Page** (`.html`): a page that runs the model in any browser, with nothing to install, offline. Write an item into it and it answers.
-- **Code** (`.js`): a JavaScript module for a program. Its `answer(text)` gives one of your answers by name, or nothing for none; for two sentences, `answer(first, second)`. It runs in a browser or in Node.
+- **Page** (`.html`): a page that runs the model in any browser, with nothing to install, offline. A model that starts from the image encoder needs the internet, to fetch the encoder. Write an item into it and it answers.
+- **Code** (`.js`): a JavaScript module for a program. Its `answer(text)` gives one of your answers by name, or nothing when the answer is none or unsure; for two sentences, `answer(first, second)`. For several kinds it gives a list, for pointing the words themselves, and a model that ranks has `order(items)`. It runs in a browser or in Node.
 
 The files are tied to the keys they were trained on. If you change a key, the downloads close until the model passes again.
 
@@ -135,7 +153,7 @@ When you share a model, say what it answers, what it was trained on, and its thr
 1. Drop the file onto the page, or press **Open a model** and choose it. It takes any file ek-ungli gives: the model file (`.nsmnum.json`), the page (`.html`), the code (`.js`), or a Save file whose model has passed.
 2. It shows the model's name, what it reads, its answers, and its three figures from the slate, so whoever runs it knows how far to trust it.
 3. **One at a time:** write or paste an item and press **Answer**.
-4. **Many at once:** write or paste one item a line (for two sentences, the first, a tab, then the second) and press **Answer them all**. To check the answers, put a tab and the answer you expect at the end of a line; the runner then counts how many came out as expected and marks the rest. **Download the answers (.csv)** gives the table to keep, for `figures.md` or `errors.md`.
+4. **Many at once:** write or paste one item a line (for two sentences, the first, a tab, then the second) and press **Answer them all**. For a model that ranks, the lines come back in order. To check the answers of a model that gives one answer or fills a gap, put a tab and the answer you expect at the end of a line; the runner then counts how many came out as expected and marks the rest. **Download the answers (.csv)** gives the table to keep, for `figures.md` or `errors.md`.
 
 ![The runner with a model open, many items answered and checked against the answers expected](img/runner.png){width=80%}
 
@@ -178,8 +196,8 @@ Your texts, your keys and your model stay in this browser and in the files you s
 - **The downloads will not open.** The model has not passed, or a key changed since it passed. The slate says what is short.
 - **It passed, then stopped passing.** A key was changed or deleted, so the model trained again on the new keys.
 - **My model is gone.** The browser cleared what it keeps. Open your last saved file with Open file.
-- **It never passes.** Add keys, key alike items alike, merge answers that blur, or cut the answers to two. If it still does not pass, the answer may not be in the words, and the task needs a different step.
+- **It never passes.** Add keys, give similar items the same key, merge answers that blur, or cut the answers to two. If it still does not pass, the answer may not be in the words, and the task needs a different step.
 
 ## Words used here
 
-**NSMnum**: Narrow Small Model [numerating], a small model that answers with a number standing for one answer from a fixed set, or none. **Key**: your answer for one item, one press on the blind sheet. **None**: the answer numbered 0, which code reads as *don't know*. **Held-out keys**: keys kept out of training and used to measure the model. **The gate**: the four conditions a model must meet before it can be downloaded. **Untrained**: the same model before it learnt anything, its weights set at random.
+**NSMnum**: Narrow Small Model [numerating], a small model that does one job and answers with numbers, which code turns into an answer, an order or a place in the text. **Key**: your answer for one item, one press on the blind sheet. **None**: the answer numbered 0, which code reads as *don't know*. **Held-out keys**: keys kept out of training and used to measure the model. **The gate**: the conditions, listed in step 5, that a model must meet before it can be downloaded. **Unsure**: no answer stood clear enough of the others. **Untrained**: the same model before it learnt anything, its weights set at random.

@@ -58,6 +58,14 @@ DRAWINGS = {
     ("does", "sorts"):
         text_lines(6, 34, [30, 22, 26]) + model(48) + arrow(72, 40, 82, C) +
         box(86, 18, 12, 12) + box(86, 34, 12, 12, Y) + box(86, 50, 12, 12) + dot(92, 40, 2.2, Y) + none_mark(110, 56),
+    ("does", "ranks"):   # three things go in, in no order; they come out as a ladder, the first in yellow
+        box(6, 14, 24, 11) + box(6, 34, 24, 11, Y) + box(6, 54, 24, 11) + model(42) + arrow(67, 40, 78, C) +
+        box(84, 12, 32, 11, Y) + box(84, 34, 22, 11) + box(84, 56, 12, 11),
+    ("does", "points"):   # lines of text, and the few words in them that answer, in yellow
+        text_lines(8, 20, [48, 44, 50, 30], gap=12) + line(22, 44, 42, 44, Y, 4) + model(66) + arrow(92, 40, 100, C) + line(103, 40, 116, 40, Y, 4),
+    ("does", "fills a gap"):   # a line with an empty place, and the list one word comes from
+        line(6, 26, 28, 26) + box(33, 18, 20, 14, Y, 3, True) + line(58, 26, 80, 26) +
+        box(8, 52, 20, 12) + box(33, 52, 20, 12, Y) + box(58, 52, 20, 12) + arrow(86, 26, 96, D) + line(43, 49, 43, 37, Y) + none_mark(106, 58),
     ("does", "matches"):
         text_lines(6, 34, [30, 22, 26]) + model(48) + arrow(72, 40, 82, C) +
         "".join(dot(88, 20 + i * 12, 1.8, Y if i == 2 else C) + line(93, 20 + i * 12, 112, 20 + i * 12, Y if i == 2 else C) for i in range(4)),
@@ -102,6 +110,14 @@ DRAWINGS = {
         '<circle cx="70" cy="28" r="7" stroke="#efeee6" stroke-width="2"/>' +
         f'<path d="M83 34L91 20L99 34Z" stroke="{Y}" stroke-width="2" fill="{Y}" fill-opacity=".25"/>' +
         box(64, 46, 13, 13) + none_mark(95, 53),
+    ("answers with", "several kinds"):   # every box that fits is ticked, not one alone
+        box(14, 12, 14, 14, Y) + line(17, 19, 20, 23, Y) + line(20, 23, 26, 14, Y) + line(36, 19, 76, 19) +
+        box(14, 33, 14, 14) + line(36, 40, 66, 40, D) +
+        box(14, 54, 14, 14, Y) + line(17, 61, 20, 65, Y) + line(20, 65, 26, 56, Y) + line(36, 61, 82, 61) + none_mark(106, 40),
+    ("answers with", "a span"):   # where it starts and where it ends
+        text_lines(12, 24, [96, 90], gap=30) + line(12, 39, 104, 39) + line(38, 39, 78, 39, Y, 4) + line(38, 32, 38, 46, Y) + line(78, 32, 78, 46, Y),
+    ("answers with", "a number"):   # a number for each, drawn as how far along a line it stands
+        line(14, 58, 108, 58) + "".join(line(x, 54, x, 62, D) for x in (14, 45, 76, 108)) + dot(30, 58, 4) + dot(62, 58, 4) + dot(94, 58, 4, Y) + line(94, 48, 94, 26, Y) + box(82, 10, 24, 14, Y),
     ("answers with", "yes or no"):
         model(18) + arrow(42, 40, 56, C) +
         f'<path d="M62 30L68 36L80 22" stroke="{Y}" stroke-width="3"/>' + f'<path d="M88 22L100 36M100 22L88 36" stroke="{C}" stroke-width="2"/>' + none_mark(81, 56),
@@ -116,6 +132,8 @@ DRAWINGS = {
         box(6, 22, 26, 36, C, 3) + f'<path d="M9 52L17 40L23 47L29 40" stroke="{C}" stroke-width="2"/>' + arrow(34, 40, 44, D) +
         box(46, 14, 34, 52, D, 4, fill="#243230") + char(63, 46, "❄", D, 16) + arrow(82, 40, 90, D) +
         "".join(line(94, 18 + i * 9, 94 + (6, 14, 9, 17, 11)[i], 18 + i * 9, Y if i == 3 else C, 2.5) for i in range(5)),
+    ("learns from", "comparisons you made"):   # two at a time, and which comes first
+        box(10, 18, 42, 26, Y, 4, fill="rgba(230,207,78,.18)") + line(18, 31, 44, 31, Y) + box(68, 18, 42, 26, C, 4) + line(76, 31, 102, 31) + char(31, 66, "1", Y) + char(89, 66, "2"),
     ("learns from", "your own keys"):
         box(10, 10, 100, 28, C, 4) + line(18, 24, 92, 24) +
         box(16, 48, 22, 22, Y, 4, fill="rgba(230,207,78,.18)") + char(27, 64, "1", Y) +

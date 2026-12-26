@@ -41,6 +41,16 @@
           "gives": "It gives each option a number, and code takes the highest."
         },
         {
+          "name": "ranks",
+          "description": "gives each thing a number that says how far up it stands, learnt from which of two comes first, and code puts them in order",
+          "gives": "It gives each thing it reads a number, and code puts them in order."
+        },
+        {
+          "name": "fills a gap",
+          "description": "says which word or item from a list written in advance goes in an empty place, from what stands on each side of it",
+          "gives": "It says which item from the list goes in the empty place."
+        },
+        {
           "name": "chooses",
           "description": "picks codes from sets, one slot at a time",
           "gives": "It picks codes from sets, one slot at a time."
