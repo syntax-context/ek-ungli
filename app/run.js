@@ -2,7 +2,7 @@
 // model), and run it on texts, one at a time or many at once. His words, 1 December 2026: "can we make browser tool to open file and
 // run model?". It uses model.js, the same code the page and every download run, so an answer here is the answer anywhere.
 import { jobOf, answerOf, inWords, GAP, DIMS, askFor, pictureOf, soundOf, isSoundRead } from '/model.js';
-import { unpack } from '/share.js';
+import { unpack, noneNote } from '/share.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -53,7 +53,7 @@ function show() {
   card.append(facts);
   if (M.measured) {
     const f = el('p', 'figs');
-    f.append('On keys it was not trained on it agreed ', el('b', null, pct(M.measured.trained)), ' of the time; ' + (['one', 'gap'].includes(M.job) ? 'always giving the commonest key' : 'guessing without looking at the item') + ' agreed ', el('b', null, pct(M.measured.majority)), ', and the same model untrained ', el('b', null, pct(M.measured.untrained)), '. Trained on ' + M.measured.keys + ' keys.' + (M.measured.answered < 1 ? ' It says unsure on some: it answered ' + pct(M.measured.answered) + ' of those keys and agreed with ' + pct(M.measured.whenSure) + ' of them.' : ''));
+    f.append('On keys it was not trained on it agreed ', el('b', null, pct(M.measured.trained)), ' of the time; ' + (['one', 'gap'].includes(M.job) ? 'always giving the commonest key' : 'guessing without looking at the item') + ' agreed ', el('b', null, pct(M.measured.majority)), ', and the same model untrained ', el('b', null, pct(M.measured.untrained)), '. Trained on ' + M.measured.keys + ' keys.' + (M.measured.answered < 1 ? ' It says unsure on some: it answered ' + pct(M.measured.answered) + ' of those keys and agreed with ' + pct(M.measured.whenSure) + ' of them.' : '') + ' ' + noneNote(M.measured, M.job));
     card.append(f);
   }
   $('runAll').textContent = ranks() ? 'Put in order' : 'Answer them all'; card.hidden = false; $('work').hidden = false; $('cleared').hidden = true;

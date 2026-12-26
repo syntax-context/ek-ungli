@@ -33,3 +33,17 @@ assert.ok(p.gate.passed && p.scores.named === null);
 // a model measured before has no named figure and keeps its result
 assert.ok(decide({ total: 40, perKind: [20, 20], none: 0 }, { trained: 0.9, majority: 0.5, untrained: 0.5 }).passed);
 console.log('ok');
+
+// a model that never says none passes on its answers alone (found by the lab's prover in the interview tool, 26 December 2026): 8 of 50 are none
+for (let r = 0; r < 5; r++) {
+  const all = Array.from({ length: 50 }, (_, i) => { const key = i < 8 ? 0 : 1 + (i % 2); return { id: String(i), key, text: some(WORDS, 8) + ' ' + (key ? some([['drum', 'bucket', 'pipe', 'leak'], ['exam', 'marks', 'paper', 'hall']][key - 1], 3) : some(WORDS, 4)) }; });
+  const o = await trainAndCheck(all, 2, DIMS, f);
+  assert.ok(o.gate.overMajority && o.gate.overUntrained && o.gate.overNamed, 'it passed everything asked before 0.5.1');
+  assert.equal(o.gate.passed, o.scores.nones.right >= 0.5); assert.ok(!o.gate.passed, 'and is refused now');
+}
+assert.ok(h.scores.nones.right > 0.9);
+
+// a passed model says when its saying none was not checked
+const { noneNote } = await import('../share.js');
+assert.match(noneNote({ nones: null }, 'one'), /because no items were keyed as “none”/); assert.match(noneNote({ nones: { keys: 4, right: 1 } }, 'span'), /only 4 items were keyed as “none”/);
+assert.equal(noneNote({ nones: { keys: 5, right: 0.6 } }, 'one') + noneNote({}, 'one') + noneNote({ nones: null }, 'rank'), '');

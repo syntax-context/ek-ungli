@@ -26,3 +26,10 @@ export async function unpack(text) {
   const weights = o.h.w.map((row) => { const r = new Array(DIMS).fill(0); row.forEach((v, k) => { r[idx[k]] = v / 1e5; }); return r; });
   return { name: o.n, about: o.b, answers: o.a, reads: o.r, starts: o.s, job: o.j || 'one', measured: o.m, head: { weights, bias: o.h.b.map((v) => v / 1e5), ...(o.h.k ? { marks: o.h.k === 2 ? 'whole' : true } : {}), ...(o.h.l ? { line: o.h.l } : {}) } };
 }
+
+// What to say of a passed model whose saying none was never checked, because fewer than five of its keys were none; nothing otherwise.
+// m.nones is missing on models measured before 0.5.1, and null where no key was none.
+export function noneNote(m, job) {
+  if (job === 'rank' || !m || m.nones === undefined || m.nones?.keys >= 5) return '';
+  return 'It was not checked whether this model says “none” when no answer fits, because ' + (m.nones ? 'only ' + m.nones.keys : 'no') + (m.nones?.keys === 1 ? ' item was' : ' items were') + ' keyed as “none”. It may give such an item an answer.';
+}

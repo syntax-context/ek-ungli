@@ -97,7 +97,8 @@ The model **passes** when all of these hold:
 - at least 5 keys for each answer;
 - your model's bar at least 20 points above the second bar;
 - at least 20 points above the untrained model's;
-- and, where some of your keys are none, at least 20 points above the commonest of the other answers on the keys that are not none. The slate gives both figures under the bars. A model can get every easy none right and guess the rest, and this is what catches it.
+- and, where some of your keys are none, at least 20 points above the commonest of the other answers on the keys that are not none. The slate gives both figures under the bars. A model can get every easy none right and guess the rest, and this is what catches it;
+- and, if you keyed at least 5 items as “none”, “none” from the model for at least half of them. Otherwise it would give an answer to most items that no answer fits. With fewer than 5 this cannot be checked, and the files you download say so. If your model will meet such items, key about 20 of them as “none”, because with fewer it often fails here.
 
 Passing is not proof. With only 30 keys, a few models in a hundred that have learnt nothing still pass by luck, so key more than 30 when the answer matters.
 

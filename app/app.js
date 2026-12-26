@@ -3,7 +3,7 @@
 // Prayas, 30 November 2026, "dysfunctional nsmnum projects should not be exportable"). Nothing is sent anywhere.
 import { features, DIMS, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE, isSoundRead, jobOf, answerOf, inWords, gapFeatures, wordRows, tokens, GAP } from './model.js';
 import { GATE, FOLDS, latestKeys, keyCounts, decide, trainAndCheck, blankHead, hashOf } from './keying.js';
-import { pack } from './share.js';
+import { pack, noneNote } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const json = (id) => JSON.parse($(id).textContent);
@@ -389,6 +389,7 @@ function keysSheet() {
   box.append(tally(keys.length));
   box.append(el('p', 'count', keys.length + (keys.length === 1 ? ' key' : ' keys') + (gate.moreKeys ? ', ' + gate.moreKeys + ' more needed.' : '.')));
   box.append(el('p', 'quiet', 'At least ' + GATE.minKeys + ' keys, and at least ' + GATE.minPerKind + ' for each answer: ' + countNames().map((k, i) => k + ' ' + counts.perKind[i]).join(' · ') + ' · ' + (job() === 'rank' ? 'cannot tell ' : 'none ') + counts.none + '.'));
+  if (job() !== 'rank' && counts.none < 20) box.append(el('p', 'quiet', 'If your model will meet items that no answer fits, key about 20 of them as “none”. With fewer than ' + GATE.minPerKind + ', the check cannot tell whether it says “none”, and with fewer than 20 it often fails that part.'));
   if (now) {
     const bars = el('div', 'bars');
     for (const [label, v, mine] of [['Your model', now.trained, true], ...(fromEncoder() && check.plain != null ? [['From nothing, same keys', check.plain]] : []), [EASY[job()] ? 'Guessing' : 'Commonest key', now.majority], ['Untrained', now.untrained]]) {
@@ -397,15 +398,17 @@ function keysSheet() {
     }
     box.append(bars, el('p', 'quiet', (AGREES[job()] || 'How often each agrees with keys it was not trained on') + ' (' + now.folds + ' rounds, each time keeping ' + (now.sources >= GATE.minSources ? 'whole texts, about a fifth of your keys,' : 'a fifth of your keys') + ' out). ' + (EASY[job()] || '“Commonest key” always gives the key you gave most.') + ' Yours must be at least ' + Math.round(GATE.overMajority * 100) + ' points above both.'));
     if (now.named) box.append(el('p', 'quiet', 'On the ' + now.named.keys + ' keys that are not none: your model ' + pct(now.named.trained) + ', ' + (EASY[job()] ? 'guessing without looking at the item ' : 'always giving the commonest of them ') + pct(now.named.majority) + '. It must be ' + Math.round(GATE.overMajority * 100) + ' points above here too. Otherwise a model could pass by getting the easy nones right and guessing the rest.'));
+    if (now.nones) box.append(el('p', 'quiet', 'You keyed ' + now.nones.keys + (now.nones.keys === 1 ? ' item' : ' items') + ' as “none”, and your model said “none” for ' + Math.round(now.nones.right * now.nones.keys) + ' of them. ' + (now.nones.keys < GATE.minPerKind ? 'At least ' + GATE.minPerKind + ' are needed to check this.' : 'It needs at least half, or it will give an answer to items that no answer fits.')));
     if (now.answered != null && now.answered < 1) box.append(el('p', 'quiet', 'It says unsure when no answer stands clear of the others. It answered ' + pct(now.answered) + ' of the keys kept out and agreed with ' + pct(now.whenSure) + ' of those. The bars above count its nearest guess on every key, so saying unsure does not help it pass.'));
     if (now.sources != null && now.sources < GATE.minSources) box.append(el('p', 'quiet', job() === 'rank' ? 'Each comparison joins two texts, so whole texts cannot be kept apart here. A ' + unit() + ' kept out in one comparison is kept out in all.' : 'Your keys come from ' + (now.sources === 1 ? 'one text' : now.sources + ' texts') + ', so the same person’s words may be on both sides of this check, which makes it easier. Key from ' + GATE.minSources + ' texts or more, each by a different person, to try the model on people it has not read.'));
   }
   const verdict = el('p', 'verdict');
   if (why) verdict.textContent = why;
   else if (checking) verdict.textContent = 'Checking against keys held out of training…';
-  else if (now && passes() && now.sources === undefined) verdict.textContent = 'Passed an earlier check, which was easier than the present one. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
+  else if (now && passes() && (now.sources === undefined || (now.nones === undefined && job() !== 'rank' && counts.none >= GATE.minPerKind))) verdict.textContent = 'Passed an earlier check, which was easier than the present one. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
   else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. On keys it was not trained on, it is at least 20 points above both ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' and the same model untrained, so it can be downloaded.'; }
   else if (!gate.enoughKeys || !gate.enoughPerKind) verdict.textContent = 'Not yet. Key ' + (gate.moreKeys ? gate.moreKeys + ' more items' : 'the answers that have too few keys') + ', and use every answer.';
+  else if (now && gate.overMajority && gate.overUntrained && gate.overNamed) verdict.textContent = 'Not yet. It missed most of the items you keyed as “none”, so it would give them an answer. Key more items as “none”, of the different kinds it will meet.';
   else if (now) verdict.textContent = 'Not yet. It does not beat ' + (gate.overMajority && gate.overUntrained ? 'the commonest of the keys that are not none' : EASY[job()] ? 'guessing, or the untrained model,' : 'the commonest key and the untrained model') + ' by enough. Key more items, and give similar items the same key.';
   else verdict.textContent = 'Enough keys. Press Train, or key five more: it trains itself after every five.';
   box.append(verdict);
@@ -565,7 +568,7 @@ const LOCKED = 'Not yet: the model has not passed. Key until the slate says Pass
 function exportSheet() {
   const box = $('exportSheet'); box.replaceChildren(el('h2', null, 'Download'));
   const ok = passes(), m = doc.model;
-  box.append(el('p', null, ok ? 'Trained on ' + m.measured.keys + (job() === 'rank' ? ' comparisons (a key of “cannot tell” teaches no order)' : ' keys') + '. On keys it was not trained on it agreed ' + pct(m.measured.trained) + ' of the time; ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' agreed ' + pct(m.measured.majority) + ', and the same model untrained ' + pct(m.measured.untrained) + '. The files hold what it learnt, never your keys or your texts.'
+  box.append(el('p', null, ok ? 'Trained on ' + m.measured.keys + (job() === 'rank' ? ' comparisons (a key of “cannot tell” teaches no order)' : ' keys') + '. On keys it was not trained on it agreed ' + pct(m.measured.trained) + ' of the time; ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' agreed ' + pct(m.measured.majority) + ', and the same model untrained ' + pct(m.measured.untrained) + '. ' + noneNote(m.measured, job()) + ' The files hold what it learnt, never your keys or your texts.'
     : 'Three ways to take the model with you: the model file, a page that runs it in any browser with nothing to install, and code for a program. Each is made only once the model has passed.'));
   const row = el('div', 'row');
   for (const [label, fn] of [['Try it', showTry], ['Share', share], ['Model file', saveModel], ['Page', savePage], ['Code', saveCode]]) {
@@ -622,7 +625,7 @@ function moduleText() {
   const m = modelObject();
   return `// ${m.name}: an NSMnum made in ek-ungli ${VERSION} (https://ek-ungli.koher.app/).
 // ${GIVES[m.job]}
-// read(text) gives the answer as numbers: a place in MODEL.answers, places, a run of words, or a number.
+${noneNote(m.measured, m.job) ? '// ' + noneNote(m.measured, m.job) + '\n' : ''}// read(text) gives the answer as numbers: a place in MODEL.answers, places, a run of words, or a number.
 // Runs in a browser or in Node, with nothing to install.
 ${MODELJS}
 export const MODEL = ${JSON.stringify(m)};
@@ -667,7 +670,7 @@ p.small{color:#56605c;font-size:14px}
 </style></head><body><main>
 <h1>${esc(m.name)}</h1>
 ${m.about ? `<p>${esc(m.about)}</p>` : ''}
-<p class="small">${esc(IT[m.job](m.answers))} On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. It runs on this device, and what you give it is not sent anywhere.${fromEncoder() ? ' It needs the internet, to fetch the image encoder.' : ''}</p>
+<p class="small">${esc(IT[m.job](m.answers))} On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. ${noneNote(m.measured, m.job)} It runs on this device, and what you give it is not sent anywhere.${fromEncoder() ? ' It needs the internet, to fetch the image encoder.' : ''}</p>
 <div class="slate">
 ${isSound() ? '<input id="a" type="file" accept="audio/*" capture aria-label="A sound: record one, or choose a file">' : isImage() ? '<input id="a" type="file" accept="image/*" aria-label="An image">' : `<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : m.job === 'rank' ? 'One a line' : m.job === 'gap' ? 'A sentence with ' + GAP + ' in it' : 'Paste or write a ' + unit()}"></textarea>`}
 ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sentence"></textarea>' : ''}
@@ -769,7 +772,7 @@ function spec() {
   for (const t of PARTS) L.push('- **' + t.name + '**: ' + (doc.slots[t.name] || '(empty)'));
   L.push('', '## Answers', '', ...kinds().map((k, i) => (i + 1) + '. ' + (k.trim() || '(unnamed)')), ...(asks() ? [] : ['0. none: don’t know']), '');
   L.push('## Texts and keys', '', doc.texts.length + ' texts, cut into ' + units(items().length) + '. ' + keys.length + ' keys: ' + countNames().map((k, i) => k + ' ' + counts.perKind[i]).join(', ') + ', none ' + counts.none + '.', '');
-  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', ' + (EASY[job()] ? 'guessing ' : 'the commonest key ') + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed.' : 'Not passed yet.', '');
+  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', ' + (EASY[job()] ? 'guessing ' : 'the commonest key ') + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed. ' + noneNote(doc.model.measured, job()) : 'Not passed yet.', '');
   return L.join('\n');
 }
 
