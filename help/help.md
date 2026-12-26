@@ -57,6 +57,8 @@ For *several kinds*, name two to six, and an item may get more than one of them.
 
 Each answer needs a name of its own. Removing an answer that has keys asks once, then removes its keys too. The answers after it each take the number one lower and keep their own keys.
 
+Choose a question that the words can answer. A model that reads text learns only from the words in your items and knows nothing else. It can learn that *leak* and *tap* go with plumbing. It cannot work out whether a coconut floats, because the word *coconut* does not tell it.
+
 ## 3. Bring your texts
 
 Under **Your texts**, press **Add texts** and paste a text, or open one or more `.txt` files. ek-ungli cuts each text into the items you key, and the **reads** block decides how. A sentence ends at a full stop, a question mark, an exclamation mark or a danda. Two sentences means two that follow each other. A passage is one paragraph, of which it reads the first 250 words. For numbers, sensor readings and codes, each line is one item: a row of numbers in order, such as a meter's units for six months (*210, 205, 220, 215, 212, 480*), readings oldest first, or a code (*998313*). For an image, **Add texts** becomes **Add images**: each image you open is shrunk to 32 by 32 pixels in your browser, and only that small copy is keyed and kept. The original image is not uploaded or saved.
@@ -106,7 +108,7 @@ A model that passed before 26 December 2026 passed an easier check. It stays as 
 
 A model that gives one answer, or fills a gap, can also say **unsure**. It says so when its answer is weak. ek-ungli sets the limit so that the answers the model does give are right about nine times in ten on the held-out keys. But the model must answer at least half of them, so it may be right less often than that. The slate says how many of the held-out keys it answered and how often those answers were right. Saying unsure never helps a model pass, because the bars count its nearest guess on every key. In a program, unsure comes back as nothing, as none does, so a person can take it from there.
 
-When it passes, the slate says **Passed** in yellow, and the downloads open. When it does not, the verdict says what is short: more keys, more keys for one answer, or not enough agreement. If the agreement is short, key more items, and give similar items the same key. Some tasks never pass: the model counts words, word pairs and pieces of words, and a task whose answer is not in the words, such as whether an answer answers its question, cannot be learnt from them.
+When it passes, the slate says **Passed** in yellow, and the downloads open. When it does not, the verdict says what is short. If an answer has too few keys, it names the answer, and you can key at least 5 items for it or remove it. If the agreement is short, it says how often your model matched you, and how often giving your commonest answer every time would have. Key more items then, and give similar items the same key. Some tasks never pass, however many items you key: the model counts words, word pairs and pieces of words, and a task whose answer is not in the words, such as whether an answer answers its question, cannot be learnt from them.
 
 ## 6. Test it
 

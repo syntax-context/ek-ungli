@@ -250,6 +250,9 @@ function slots() {
 }
 
 // ---------- its answers ----------
+// What a model that counts words cannot learn, said where the question is laid out (26 December 2026: somebody at a workshop keyed a question about the world).
+const LIMIT = 'It learns only from the words in your items and knows nothing else. It can learn that “leak” and “tap” go with plumbing. It cannot work out whether a coconut floats, because the word “coconut” does not tell it.';
+const readsText = () => !NOT_TEXT.includes(doc.slots.reads);
 function kindsSheet() {
   const box = $('kindsSheet'); box.replaceChildren(el('h2', null, 'Its answers'));
   const a = doc.slots['answers with'];
@@ -257,7 +260,7 @@ function kindsSheet() {
     const rank = job() === 'rank', input = el('input'); input.value = doc.ask || ''; input.placeholder = rank ? 'more urgent' : 'how long they waited'; input.setAttribute('aria-label', rank ? 'What puts one before another' : 'What it should point at');
     input.oninput = () => { doc.ask = input.value; keep(); keysSheet(); testerSheet(); exportSheet(); };
     const c = el('label', 'kind ask'); c.append(el('b', null, rank ? 'Which is' : 'Point at'), input, ...(rank ? [el('b', null, '?')] : []));
-    box.append(el('p', null, rank ? 'It gives each ' + unit() + ' a number, and code puts the highest first. Say what puts one before another: you will be asked it of two at a time.' : 'It points at words in the ' + unit() + ', or at nothing. Say what to look for: you will mark it in each ' + unit() + ', from its first word to its last.'), c);
+    box.append(el('p', null, rank ? 'It gives each ' + unit() + ' a number, and code puts the highest first. Say what puts one before another: you will be asked it of two at a time.' : 'It points at words in the ' + unit() + ', or at nothing. Say what to look for: you will mark it in each ' + unit() + ', from its first word to its last.'), el('p', 'quiet', LIMIT), c);
     return;
   }
   box.append(el('p', null, !a ? 'Place an “answers with” block first; the list follows from it. Every answer can also be none, which code reads as don’t know.'
@@ -266,6 +269,7 @@ function kindsSheet() {
     : a === 'yes or no' ? 'Yes or no, set by the block. It can also answer none, which code reads as don’t know.'
       : a === 'an item' ? 'Write the list it matches against, two to eight items. It can also answer none, which code reads as don’t know.'
         : 'Name the kinds it sorts into, two to six. It can also answer none, which code reads as don’t know.'));
+  if (a && readsText()) box.append(el('p', 'quiet', LIMIT));
   const row = el('div', 'kinds');
   kinds().forEach((k, i) => {
     const c = el('div', 'kind' + (a === 'yes or no' ? ' fixed' : '')); c.append(el('b', null, String(i + 1)));
@@ -380,6 +384,20 @@ function tally(n) {
 const AGREES = { several: 'How much of your answer each gives, on keys it was not trained on: the answers you both gave, out of all that either gave', span: 'How far each points at the same words as you, on keys it was not trained on: the words you both marked, out of all that either marked', rank: 'How often each puts the same one first, on comparisons it was not trained on' };
 const EASY = { several: '“Guessing” gives every item the same answers, the ones that agree best.', span: '“Guessing” marks nothing, or the same part of every text, whichever agrees best.', rank: '“Guessing” always takes the first, the second, the longer or the shorter, whichever agrees best.' };
 const countNames = () => (job() === 'rank' ? ['the first', 'the second'] : job() === 'span' ? ['marked'] : kinds().map((k, i) => k.trim() || 'answer ' + (i + 1)));
+// Why there is no passed model yet, in words that say what happened and what to do.
+function tooFew(gate, counts) {
+  if (gate.moreKeys) return 'Not yet. Key ' + gate.moreKeys + ' more ' + (gate.moreKeys === 1 ? 'item' : 'items') + ', with at least ' + GATE.minPerKind + ' for each answer.';
+  const short = countNames().map((k, i) => [k, counts.perKind[i]]).filter(([, n]) => n < GATE.minPerKind), can = !asks() && doc.slots['answers with'] !== 'yes or no' && kinds().length > 2;
+  return 'Not yet. ' + short.map(([k, n], i) => '“' + k + '” has ' + (n ? (i ? '' : 'only ') + n + (n === 1 ? ' key' : ' keys') : 'no keys')).join(', and ') + '. Key at least ' + GATE.minPerKind + ' items for ' + (short.length > 1 ? 'each' : 'it') + (can ? ', or remove ' + (short.length > 1 ? 'any answer you do not need' : 'it') + ', under Its answers.' : '.');
+}
+function refused(gate, now, counts) {
+  if (gate.overMajority && gate.overUntrained && gate.overNamed) return 'Not yet. It missed most of the items you keyed as “none”, so it would give them an answer. Key more items as “none”, of the different kinds it will meet.';
+  const named = gate.overMajority && gate.overUntrained, mine = named ? now.named.trained : now.trained, easy = named ? now.named.majority : now.majority;
+  const most = Math.max(...counts.perKind), top = !named && counts.none > most ? 'none' : countNames()[counts.perKind.indexOf(most)];
+  const other = named || !gate.overMajority ? (EASY[job()] ? 'Guessing without looking at the item' : 'Answering “' + top + '” every time') + ' would match you ' + pct(easy) + ' of the time.' : 'The same model before any training matched you ' + pct(now.untrained) + ' of the time.';
+  return 'Not yet. ' + (named ? 'On items you gave an answer other than “none” and it had not seen, ' : 'On items you keyed and it had not seen, ') + 'your model matched you ' + pct(mine) + ' of the time. ' + other + ' ' + (mine > (named || !gate.overMajority ? easy : now.untrained) ? 'These two figures are too close to show' : 'So nothing here shows') + ' that it has learnt how you choose. Key more items, and give similar items the same key.'
+    + (readsText() ? ' If items with different answers use the same words, more keys will not help. Try a different question.' : '');
+}
 function keysSheet() {
   const box = $('keys'); box.replaceChildren(el('h2', null, 'Keys'));
   const why = !complete() ? 'First fill every slot that is not dotted.' : clash() ? clash() : !fits() ? 'A frozen image encoder reads only images: choose an image under reads, or nothing under starts from.' : !named() ? (asks() ? 'Say what ' + (job() === 'rank' ? 'puts one before another' : 'it should point at') + ' first.' : 'Name every answer first.') : !items().length && !keysNow().length ? 'Add texts first: the items you key are cut from them.' : null;
@@ -407,15 +425,14 @@ function keysSheet() {
   else if (checking) verdict.textContent = 'Checking against keys held out of training…';
   else if (now && passes() && (now.sources === undefined || (now.nones === undefined && job() !== 'rank' && counts.none >= GATE.minPerKind))) verdict.textContent = 'Passed an earlier check, which was easier than the present one. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
   else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. On keys it was not trained on, it is at least 20 points above both ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' and the same model untrained, so it can be downloaded.'; }
-  else if (!gate.enoughKeys || !gate.enoughPerKind) verdict.textContent = 'Not yet. Key ' + (gate.moreKeys ? gate.moreKeys + ' more items' : 'the answers that have too few keys') + ', and use every answer.';
-  else if (now && gate.overMajority && gate.overUntrained && gate.overNamed) verdict.textContent = 'Not yet. It missed most of the items you keyed as “none”, so it would give them an answer. Key more items as “none”, of the different kinds it will meet.';
-  else if (now) verdict.textContent = 'Not yet. It does not beat ' + (gate.overMajority && gate.overUntrained ? 'the commonest of the keys that are not none' : EASY[job()] ? 'guessing, or the untrained model,' : 'the commonest key and the untrained model') + ' by enough. Key more items, and give similar items the same key.';
+  else if (!gate.enoughKeys || !gate.enoughPerKind) verdict.textContent = tooFew(gate, counts);
+  else if (now) verdict.textContent = refused(gate, now, counts);
   else verdict.textContent = 'Enough keys. Press Train, or key five more: it trains itself after every five.';
   box.append(verdict);
   const row = el('div', 'row');
   row.append(button('Key items', 'btn go', () => (why ? toast(why) : showKeying())), button('My keys (' + keys.length + ')', 'btn', showKeys));
   // Train is always there; until training can run it says why instead.
-  const notYet = why || (!gate.enoughKeys || !gate.enoughPerKind ? 'Not enough keys yet: at least ' + GATE.minKeys + ', and ' + GATE.minPerKind + ' for each answer.' : null);
+  const notYet = why || (!gate.enoughKeys || !gate.enoughPerKind ? tooFew(gate, counts) : null);
   const train = button(checking ? 'Training…' : 'Train', 'btn', () => (notYet ? toast(notYet) : retrain())); train.disabled = checking; row.append(train);
   box.append(row);
 }
