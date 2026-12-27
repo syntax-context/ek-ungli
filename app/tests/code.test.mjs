@@ -66,6 +66,6 @@ else for (const f of FILES) {
   const m = await unpackCode(back.split('#q=')[1]);
   assert.deepEqual(m.answers, answers); assert.equal(m.job, job); assert.equal(m.rounded, made.bits);
   for (const k of d.keys) for (const t of job === 'rank' ? k.text.split('\n') : [k.text]) assert.deepEqual(answerOf(job, m.head, m.reads, t, 'nothing'), answerOf(job, made.r.head, reads, t, 'nothing'), f + ': the same answer after the code');
-  console.log(`ok   ${f} | ${job}, ${reads} | ${d.keys.length} keys | ${made.bits} bits (${2 ** made.bits - 1} steps)${tried.length ? ' after ' + tried.join('; ') : ''} | ${made.link.length} characters, size ${q.version} | agreed ${Math.round(made.r.scores.trained * 100)}% rounded, ${Math.round(full.scores.trained * 100)}% as it is`);
+  console.log(`ok   ${f} | ${job}, ${reads} | ${made.r.keys.length} keys | ${made.bits} bits (${2 ** made.bits - 1} steps)${tried.length ? ' after ' + tried.join('; ') : ''} | ${made.link.length} characters, size ${q.version} | agreed ${Math.round(made.r.scores.trained * 100)}% rounded, ${Math.round(full.scores.trained * 100)}% as it is`);
 }
 console.log('code: all passed');

@@ -55,6 +55,7 @@ node app/tests/check.test.mjs
 node app/tests/jobs.test.mjs
 node app/tests/again.test.mjs
 node app/tests/code.test.mjs
+node app/tests/demos.test.mjs
 NODE_PATH=$(npm root -g) node app/tests/uses.browser.mjs app/site
 ```
 
