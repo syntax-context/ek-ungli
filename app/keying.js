@@ -195,7 +195,9 @@ function lineFor(told) {
 // Trains on the keys alone and measures on keys held out: FOLDS-fold, each key held out once, never trained on when it is
 // scored. `featuresOf(key)` gives each key's counts (for a span one for each word, for a rank one for each of the two). Returns the keys,
 // their counts, the agreements, the gate and the head trained on all of them. `pause` lets a page breathe between folds.
-export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async () => {}, job = 'one') {
+// round, when given, is applied to the model of every round and to the final one before any of them is asked: a model that is to travel
+// with its numbers rounded (share.js, rounded()) is checked as rounded, by the same numbers.
+export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async () => {}, job = 'one', round = (head) => head) {
   const J = JOBS[job], keys = latestKeys(list, kinds, job), counts = keyCounts(keys, kinds, job);
   const early = decide(counts, null);
   if (!early.enoughKeys || !early.enoughPerKind) return { keys, counts, scores: null, gate: early, head: null };
@@ -207,7 +209,7 @@ export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async
   for (let f = 0; f < FOLDS; f++) {
     const held = rows.filter((_, i) => fold[i] === f), shown = new Set(held.flatMap((r) => r.parts)), rest = rows.filter((r, i) => fold[i] !== f && !r.parts.some((p) => shown.has(p)));
     if (!held.length) continue;
-    const head = rest.length ? J.fit(rest, dims, kinds) : blankHead(dims, kinds, job);
+    const head = round(rest.length ? J.fit(rest, dims, kinds) : blankHead(dims, kinds, job));
     for (const r of held) { const a = J.say(head, r); told.push({ r, f, a, right: J.agree(a, r), p: J === sorting ? chances(numbers(head, r.x))[a] : 1 }); }
     await pause();
   }
@@ -219,7 +221,7 @@ export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async
   // For each answer, the keys that hold it and how many of those the model gave it to. A span and a rank have no list of answers.
   const holds = (v, i) => (Array.isArray(v) ? v.includes(i) : v === i);
   const each = job === 'rank' || job === 'span' ? null : Array.from({ length: kinds }, (_, i) => { const own = told.filter((t) => holds(t.r.y, i)); return { keys: own.length, right: own.filter((t) => holds(t.a, i)).length / own.length }; });
-  const head = J.fit(rows, dims, kinds), scores = { trained: mean(told), majority: best(rows), named, nones, each, untrained: share((r) => J.say(blank, r)), folds: FOLDS, keys: n, sources };
+  const head = round(J.fit(rows, dims, kinds)), scores = { trained: mean(told), majority: best(rows), named, nones, each, untrained: share((r) => J.say(blank, r)), folds: FOLDS, keys: n, sources };
   if (J === sorting) {   // unsure: each fifth is judged by a line drawn on the other four, so the figure is of keys the line never saw
     let kept = 0, right = 0;
     for (let f = 0; f < FOLDS; f++) { const others = told.filter((t) => t.f !== f); if (!others.length) continue; const line = lineFor(others); for (const t of told) if (t.f === f && t.p >= line) { kept++; right += t.right; } }

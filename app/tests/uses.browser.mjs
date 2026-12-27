@@ -155,4 +155,46 @@ for (const w of [1920, 760, 390]) { await p.setViewportSize({ width: w, height: 
   check('the download section says never to share the working file, and why', /Never share this file or publish it with a model/.test(dlText) && /holds every text in full/.test(dlText) && /cannot take it back/.test(dlText));
   check('the working file holds the keys, the second keys and both kinds of unsure', work.format === 'ek-ungli model' && work.keys.length === 39 && work.unsure.length === 1 && work.again.length === 3 && work.texts.length === 1);
   check('both are saved in the file', [1, 2].includes(saved.unsure?.[0]?.was) && saved.again?.filter((x) => x.key === 'u').length === 1 && saved.again?.length === 3); }
+// A model in one QR code (0.5.7): offered once passed, for models that read text; drawn, saved, read back by a decoder that is not ours, opened in the runner
+{ const { execFileSync } = await import('node:child_process'), { unpackCode } = await import('../share.js'), { answerOf } = await import('../model.js');
+  const train = async () => { await p.locator('#keys .btn', { hasText: /^Train$/ }).click(); await p.waitForFunction(() => /^(Passed|Not yet)/.test(document.querySelector('#keys .verdict').textContent), null, { timeout: 60000 }); };
+  const teach = new URL('../../demo/keys-that-teach.json', import.meta.url);
+  if (fs.existsSync(teach)) {
+    await p.setViewportSize({ width: 1920, height: 1000 });
+    await p.locator('#keys .btn', { hasText: 'What keys that teach' }).click(); await p.locator('.way .btn').nth(0).click(); await train();
+    check('a passed model that reads text is offered a QR code beside Share', await p.locator('#exportSheet .btn', { hasText: /^QR code$/ }).count() === 1 && (await p.innerText('#keys .verdict')).startsWith('Passed'));
+    await p.locator('#exportSheet .btn', { hasText: /^QR code$/ }).click();
+    await p.waitForSelector('#box canvas.qr', { timeout: 180000 });
+    const said = await p.innerText('#box'); console.log('     ' + said.replace(/\s+/g, ' ').slice(0, 900));
+    check('the dialog says how the model was rounded, gives the rounded model’s own figure, and the size of the code', /rounded to one of (63|31|15|7) steps/.test(said) && /it agreed \d+% of the time\. The model before rounding agreed \d+%/.test(said) && /QR size \d+ of 40: \d+ squares across/.test(said) && /has not been tried/.test(said) && /never your keys or your texts/.test(said));
+    if (process.argv[3]) for (const w of [1920, 390]) { await p.setViewportSize({ width: w, height: 1000 }); await p.screenshot({ path: `${process.argv[3]}/code-${w}.png` }); }
+    const link = await p.locator('#box a.btn', { hasText: 'Open it in the runner' }).getAttribute('href');
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('#box .btn', { hasText: 'Save as a picture' }).click()]), png = await dl.path();
+    if (process.argv[3]) fs.copyFileSync(png, `${process.argv[3]}/code-saved.png`);
+    let read = ''; try { read = execFileSync('zbarimg', ['--raw', '-q', png]).toString().replace(/\n$/, ''); } catch (e) { read = 'zbarimg could not read it, or is not installed (brew install zbar)'; }
+    check('the saved picture reads back, by zbarimg, as the address the dialog opens', read === link && /run\.html#q=[0-9A-Z$*+\-./:]+$/.test(link));
+    const m = await unpackCode(link.split('#q=')[1]), notes = JSON.parse(fs.readFileSync(teach, 'utf8')).notes.filter((t) => { const a = answerOf('one', m.head, m.reads, t, 'nothing'); return a.place < m.answers.length && !a.unsure; }).slice(0, 4);
+    const r = await b.newPage(); await r.goto(read === link ? read : link); await r.waitForSelector('#card:not([hidden])', { timeout: 20000 });
+    const card = await r.innerText('#card');
+    check('the address opens the runner with the model ready, and says it came in a code with its numbers rounded', card.includes(m.name) && /came in a QR code/.test(card) && /rounded to one of (63|31|15|7) steps/.test(card));
+    let same = notes.length > 0; for (const t of notes) { await r.fill('#a', t); await r.click('#answer'); const out = await r.innerText('#oneOut'); if (!out.includes(m.answers[answerOf('one', m.head, m.reads, t, 'nothing').place])) same = false; }
+    check('the runner gives the rounded model’s answers', same); await r.close(); await p.keyboard.press('Escape');
+  }
+  // a model that passes and is too large for one code even at the coarsest rounding: no code, and why
+  let s5 = 5; const R = () => (s5 = (s5 * 16807) % 2147483647) / 2147483647, word = () => Array.from({ length: 4 + Math.floor(R() * 5) }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(R() * 26)]).join('');
+  const pools = Array.from({ length: 8 }, () => Array.from({ length: 6 }, word)), big = [];
+  for (let a = 0; a < 8; a++) for (let i = 0; i < 12; i++) big.push([[pools[a][i % 6], pools[a][(i + 1) % 6], ...Array.from({ length: 12 }, word)].sort(() => R() - 0.5).join(' ') + '.', a + 1]);
+  await p.setViewportSize({ width: 1920, height: 1000 });
+  await open('big', pools.map((_, i) => 'kind ' + (i + 1)), big); await train();
+  await p.locator('#exportSheet .btn', { hasText: /^QR code$/ }).click();
+  await p.waitForFunction(() => /No code was made/.test(document.getElementById('box').innerText), null, { timeout: 180000 }).catch(() => {});
+  const none = await p.innerText('#box'); console.log('     ' + none.replace(/\s+/g, ' ').slice(0, 400));
+  check('a model too large for one code gets none, is told why, and is pointed to the link', /No code was made/.test(none) && /more than one QR code holds/.test(none) && /Share a link instead/.test(none) && await p.locator('#box canvas').count() === 0);
+  await p.keyboard.press('Escape');
+  // a model that does not read text is not offered one
+  const slots = { does: 'sorts', reads: 'codes', 'answers with': 'a kind', 'starts from': 'nothing', 'learns from': 'your own keys', 'runs on': "a phone's browser", 'data comes from': 'texts people wrote', 'how many': 'a few dozen' };
+  const codes = Array.from({ length: 40 }, (_, i) => ({ id: 'c' + i, text: (i % 2 ? '99' : '10') + String(1000 + i * 7), key: 1 + (i % 2) }));
+  await p.setInputFiles('#openFile', { name: 'codes.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'ek-ungli model', version: '0.5.6', id: 'usecodes', name: 'codes', about: '', slots, kinds: ['goods', 'service'], texts: [codes.map((c) => c.text).join('\n')], keys: codes, unplaced: [], at: '2026-12-27T09:00:00.000Z' })) });
+  await p.waitForFunction(() => document.getElementById('name').value === 'codes'); await train();
+  check('a model that reads codes passes and is offered no QR code', (await p.innerText('#keys .verdict')).startsWith('Passed') && await p.locator('#exportSheet .btn', { hasText: /^QR code$/ }).count() === 0 && await p.locator('#exportSheet .btn', { hasText: /^Share$/ }).count() === 1); }
 await b.close(); srv.close(); console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0);

@@ -167,11 +167,17 @@ The section also says what the file keeps for the next version of your model: th
 
 ## 9. Share your model
 
-A model that has passed can go to other people in four ways, from the buttons under Download.
+A model that has passed can go to other people in five ways, from the buttons under Download.
 
 - **Share a link.** **Share** makes a link that opens your model in **Run a model**, ready to run: whoever taps it can write a sentence and see the answer at once, with nothing to open or install. On a phone, **Send…** opens the phone's own share sheet, for WhatsApp, email or anything else; on a laptop, **Copy the link** and paste it where you like. The model travels inside the link itself, in the part after the `#`, which a browser never sends to a server, so nothing is stored anywhere and the link works as long as the runner is online. It carries what the model learnt and its figures, never your keys or your texts. A model trained on many keys makes a long link; if an app cuts it short, send the Model file instead.
 
 ![Share: the link, and the buttons that send it, copy it or open it in the runner](img/share.png){width=70%}
+
+- **Show a QR code.** **QR code** draws your model as one code. Point a phone's camera at it to open the model in **Run a model**, ready to run. The code carries what a share link carries, with the whole model in the code. **Save as a picture** saves it, to print or to put on a slide.
+
+  One code holds far less than a link, so each number the model learnt is rounded to one of 63 steps. If that does not fit, 31 steps are tried, then 15, then 7. Rounding can change the model's answers, so ek-ungli puts the rounded model through the whole check again, and the dialog and the runner show the rounded model's own figures. If no rounding both fits one code and passes the check, no code is made. The dialog says whether it did not fit or did not pass, and **Share** still makes a link with nothing rounded.
+
+  A QR code is offered for models that read a sentence, two sentences or a passage and whose **starts from** block is **nothing**. Models that read numbers, codes, images or sounds use the link. A code that holds more has smaller squares, so show it large or print it. In our trials on made-up models, a separate reading program read every code back, at sizes 25 to 38 of the 40 there are. How well a phone reads the finest ones from a screen has not been tried. If yours does not read one, use **Share**.
 
 - **Send the page.** The **Page** file is one `.html` file with the model inside it. Send it by email, WhatsApp or a shared drive; whoever opens it in a browser can write an item into it and see the answer, offline, with nothing to install. On a phone, open it from the Files or Downloads app in a browser.
 - **Put the page online.** The same file works on any web host that serves files as they are: a college or office server, GitHub Pages (free, from a public repository), or any static host. Give it a name such as `index.html` in a folder of its own, and the address of that folder is your model's address.

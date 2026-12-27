@@ -95,9 +95,9 @@ for f in demos: shutil.copy(f, out / "demos" / f.name)
 run = (HERE / "run.template.html").read_text()   # Run a model: opens a model someone made and runs it (1 December 2026)
 for k, v in {"VERSION": VERSION, "MARK": mark, "KOHER": koher}.items(): run = run.replace("{{" + k + "}}", v)
 (out / "run.html").write_text(run)
-for f in ("app.css", "app.js", "model.js", "keying.js", "run.js", "share.js"): shutil.copy(HERE / f, out / f)
+for f in ("app.css", "app.js", "model.js", "keying.js", "run.js", "share.js", "qr.js"): shutil.copy(HERE / f, out / f)
 # Each script asks for the others by version, so a browser never runs a new app.js on a model.js it kept (0.4.5: that pair would mark a head as reading whole words while still cutting them).
-for f in ("app.js", "keying.js", "run.js", "share.js"): (out / f).write_text(re.sub(r"(from '\.?/(?:model|keying|share)\.js)'", rf"\1?v={VERSION}'", (out / f).read_text()))
+for f in ("app.js", "keying.js", "run.js", "share.js"): (out / f).write_text(re.sub(r"(from '\.?/(?:model|keying|share|qr)\.js)'", rf"\1?v={VERSION}'", (out / f).read_text()))
 # the image encoder's files, fetched by encoder/fetch.sh (out of git): the build stops without them, since the block that names them would fail
 ENC = ("encoder.js", "NOTICE.md", "dinov2-small-q.onnx", "ort.wasm.bundle.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm")
 if missing := [f for f in ENC if not (HERE / "encoder" / f).exists()]: raise SystemExit("the image encoder's files are missing (" + ", ".join(missing) + "): run app/encoder/fetch.sh")

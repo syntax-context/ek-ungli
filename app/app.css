@@ -305,3 +305,4 @@ footer .koher { margin: -4px 12px -4px 0; }
 @media (max-width: 600px) { .differs { grid-template-columns: 1fr 1fr; } .differs > div:first-child { grid-column: 1 / -1; } }
 #exportSheet h3 { margin-top: 18px; }
 #exportSheet .keep { color: var(--ink); border-left: 3px solid var(--slate); padding: 4px 0 4px 10px; }   /* the warning on the working file */
+canvas.qr { display: block; width: min(100%, 560px); height: auto; image-rendering: pixelated; margin: 10px 0; }

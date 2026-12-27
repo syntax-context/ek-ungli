@@ -3,7 +3,8 @@
 // Prayas, 30 November 2026, "dysfunctional nsmnum projects should not be exportable"). Nothing is sent anywhere.
 import { features, DIMS, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE, isSoundRead, jobOf, answerOf, inWords, gapFeatures, wordRows, tokens, GAP } from './model.js';
 import { GATE, AGAIN, FOLDS, seconds, sameness, drawAgain, latestKeys, keyCounts, decide, trainAndCheck, blankHead, hashOf } from './keying.js';
-import { pack, noneNote } from './share.js';
+import { pack, noneNote, BITS, rounded, packCode } from './share.js';
+import { qr, sizeOf } from './qr.js';
 
 const $ = (id) => document.getElementById(id);
 const json = (id) => JSON.parse($(id).textContent);
@@ -640,7 +641,7 @@ function exportSheet() {
   box.append(el('p', null, ok ? 'Trained on ' + m.measured.keys + (job() === 'rank' ? ' comparisons (a key of “cannot tell” teaches no order)' : ' keys') + '. On keys it was not trained on it agreed ' + pct(m.measured.trained) + ' of the time; ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' agreed ' + pct(m.measured.majority) + ', and the same model untrained ' + pct(m.measured.untrained) + '. ' + noneNote(m.measured, job()) + ' The files hold what it learnt, never your keys or your texts.'
     : 'Three ways to take the model with you: the model file, a page that runs it in any browser with nothing to install, and code for a program. Each is made only once the model has passed.'));
   const row = el('div', 'row');
-  for (const [label, fn] of [['Try it', showTry], ['Share', share], ['Model file', saveModel], ['Page', savePage], ['Code', saveCode]]) {
+  for (const [label, fn] of [['Try it', showTry], ['Share', share], ...(codeOffered() ? [['QR code', showCode]] : []), ['Model file', saveModel], ['Page', savePage], ['Code', saveCode]]) {
     const b = button(label, label === 'Try it' ? 'btn' : 'btn go', () => (passes() ? fn() : toast(LOCKED)));
     if (!ok) b.setAttribute('aria-disabled', 'true');
     row.append(b);
@@ -655,6 +656,48 @@ function exportSheet() {
     el('p', 'keep', 'Never share this file or publish it with a model. It holds every text in full, with your key for each one, so anyone who opens it can read what people wrote or said and how you read them. They may never have agreed to that, and once a copy is out you cannot take it back. To share a model, use Share, Model file, Page or Code: none of them holds a text or a key.'), work);
 }
 const saveWork = () => { const t = JSON.stringify({ format: 'ek-ungli model', version: VERSION, ...doc }); save(t, fileName('.json', t), 'application/json'); };
+// The model in one QR code (Prayas, 27 December 2026: "build"). Its numbers are rounded to fit, the finest rounding first, and the rounded
+// model goes through the whole check again. Where no rounding both fits and passes there is no code, and the dialog says why.
+const codeOffered = () => readsText() && !fromEncoder();   // tried on models that read text and start from nothing, on each of the five jobs
+async function showCode() {
+  const m = modelObject(), base = new URL('run.html', location.href).href + '#q=', from = new Map(items().map((i) => [i.id, i.from]));
+  const keys = keysNow().map((k) => (k.from || !from.has(k.id) ? k : { ...k, from: from.get(k.id) })), tried = [];
+  const whole = (head, measured) => ({ name: m.name, about: m.about, answers: m.answers, reads: doc.slots.reads, job: m.job, measured, head });
+  const status = el('p', 'verdict', 'Rounding the model and checking it again…');
+  dialog((box) => box.append(el('h2', null, 'QR code'), status));
+  for (const bits of BITS) {
+    await new Promise((r) => setTimeout(r, 30));
+    const rough = base + await packCode(whole(rounded(bits)(m.head), m.measured));   // the same keys train the same model, so this is its length to within a few characters
+    if (!sizeOf(rough)) { tried.push({ bits, length: rough.length }); continue; }
+    const r = await trainAndCheck(keys, K(), DIMS, (k) => rowsOf(k), () => new Promise((ok) => setTimeout(ok)), job(), rounded(bits));
+    if (!$('box').contains(status)) return;   // closed meanwhile
+    if (!r.gate.passed) { tried.push({ bits, scores: r.scores }); continue; }
+    r.head.marks = 'whole';
+    const link = base + await packCode(whole(r.head, r.scores));
+    if (!sizeOf(link)) { tried.push({ bits, length: link.length }); continue; }
+    return drawCode(m, link, bits, r.scores);
+  }
+  if (!$('box').contains(status)) return;
+  const failed = tried.find((t) => t.scores), long = tried.filter((t) => t.length), n = (v) => v.toLocaleString('en-IN');
+  status.textContent = failed
+    ? 'No code was made. With each number rounded to one of ' + (2 ** failed.bits - 1) + ' steps the model fits one code, but it no longer passes the check: on keys it was not trained on it agreed ' + pct(failed.scores.trained) + ' of the time. The model before rounding agreed ' + pct(m.measured.trained) + '.' + (long.length ? ' With more steps than ' + (2 ** failed.bits - 1) + ', it did not fit one code.' : '')
+    : 'No code was made. Even with each number rounded to one of ' + (2 ** BITS.at(-1) - 1) + ' steps, this model needs ' + n(Math.min(...long.map((t) => t.length))) + ' characters, which is more than one QR code holds.';
+  const row = el('div', 'row'); row.append(button('Share a link instead', 'btn go', share));
+  $('box').append(el('p', null, 'A share link carries the model as it is, with nothing rounded.'), row);
+}
+function drawCode(m, link, bits, scores) {
+  const q = qr(link);
+  const canvas = (px) => { const c = el('canvas'), n = (q.size + 8) * px, g = c.getContext('2d'); c.width = c.height = n; g.fillStyle = '#fff'; g.fillRect(0, 0, n, n); g.fillStyle = '#000'; q.modules.forEach((line, y) => line.forEach((dark, x) => { if (dark) g.fillRect((x + 4) * px, (y + 4) * px, px, px); })); return c; };
+  dialog((box) => {
+    const shown = canvas(4); shown.className = 'qr'; shown.setAttribute('role', 'img'); shown.setAttribute('aria-label', 'A QR code that opens “' + m.name + '” in Run a model');
+    box.append(el('h2', null, 'QR code'), el('p', null, 'Point a phone’s camera at this code to open “' + m.name + '” in Run a model, ready to run. The code carries what a share link carries: what the model learnt, the names of its answers and its figures, never your keys or your texts. The whole model is in the code, and making it sends nothing anywhere.'), shown);
+    box.append(el('p', null, 'To fit one code, each number the model learnt was rounded to one of ' + (2 ** bits - 1) + ' steps. Rounding can change a model’s answers, so it was checked again as yours was: on keys it was not trained on it agreed ' + pct(scores.trained) + ' of the time. The model before rounding agreed ' + pct(m.measured.trained) + '. The runner shows the rounded model’s own figures.'));
+    box.append(el('p', 'quiet', 'QR size ' + q.version + ' of 40: ' + q.size + ' squares across, ' + link.length.toLocaleString('en-IN') + ' characters. A code that holds more has smaller squares, so show it large, or save the picture and print it. It has the least error correction, so a smudged or cut-off code may not read. How well phones read the finest codes from a screen has not been tried: if yours does not, use Share.'));
+    const row = el('div', 'row'), open = el('a', 'btn', 'Open it in the runner'); open.href = link; open.target = '_blank'; open.rel = 'noopener';
+    row.append(button('Save as a picture', 'btn go', () => canvas(8).toBlob((b) => save(b, fileName('.png', link), 'image/png'))), open);
+    box.append(row);
+  });
+}
 const slug = () => (doc.name || 'ek-ungli-model').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ek-ungli-model';
 const fileName = (ext, text) => slug() + '-' + fnv(text).padStart(6, '0').slice(-6) + ext;   // a name and a hash of the content, never a date
 function save(text, name, type) { const a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }

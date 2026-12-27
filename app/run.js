@@ -2,7 +2,7 @@
 // model), and run it on texts, one at a time or many at once. His words, 1 December 2026: "can we make browser tool to open file and
 // run model?". It uses model.js, the same code the page and every download run, so an answer here is the answer anywhere.
 import { jobOf, answerOf, inWords, GAP, DIMS, askFor, pictureOf, soundOf, isSoundRead } from '/model.js';
-import { unpack, noneNote } from '/share.js';
+import { unpack, unpackCode, noneNote } from '/share.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -56,6 +56,7 @@ function show() {
     f.append('On keys it was not trained on it agreed ', el('b', null, pct(M.measured.trained)), ' of the time; ' + (['one', 'gap'].includes(M.job) ? 'always giving the commonest key' : 'guessing without looking at the item') + ' agreed ', el('b', null, pct(M.measured.majority)), ', and the same model untrained ', el('b', null, pct(M.measured.untrained)), '. Trained on ' + M.measured.keys + ' keys.' + (M.measured.answered < 1 ? ' It says unsure on some: it answered ' + pct(M.measured.answered) + ' of those keys and agreed with ' + pct(M.measured.whenSure) + ' of them.' : '') + ' ' + noneNote(M.measured, M.job));
     card.append(f);
   }
+  if (M.rounded) card.append(el('p', 'figs', 'This model came in a QR code. To fit one code, each number it learnt was rounded to one of ' + (2 ** M.rounded - 1) + ' steps. It was checked again as rounded, and the figures above are the rounded model’s own.'));
   $('runAll').textContent = ranks() ? 'Put in order' : 'Answer them all'; card.hidden = false; $('work').hidden = false; $('cleared').hidden = true;
   const snd = isSoundRead(M.reads), pic = M.reads === 'an image' || snd;   // sounds are chosen from files as images are
   $('pics').accept = snd ? 'audio/*' : 'image/*'; $('choose').textContent = snd ? 'Choose sounds' : 'Choose images';   // an image model: images are chosen from files, shrunk and answered here, one or many
@@ -107,16 +108,17 @@ function csv() {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-// A share link: the model is in the address after #m= (share.js); it opens ready to run.
+// A share link: the model is in the address after #m= (share.js); it opens ready to run. After #q= it came by a QR code, its numbers rounded.
 function fromLink() {
-  if (!location.hash.startsWith('#m=')) return;
+  const code = location.hash.startsWith('#q=');
+  if (!code && !location.hash.startsWith('#m=')) return;
   $('err').hidden = true;
-  unpack(location.hash.slice(3)).then((m) => {
+  (code ? unpackCode : unpack)(location.hash.slice(3)).then((m) => {
     const fits = m.head.weights.length === OUTPUTS[m.job]?.(m.answers.length);
     if (!fits) throw new Error();
     M = { ...m, name: m.name || 'Unnamed model', two: m.reads === 'two sentences' }; show();
     document.title = M.name + ' · Run a model · ek-ungli';
-  }).catch(() => { $('err').textContent = 'This link holds no model ek-ungli can read: it may have been cut short. Ask for the Model file instead.'; $('err').hidden = false; });
+  }).catch(() => { $('err').textContent = (code ? 'This code' : 'This link') + ' holds no model ek-ungli can read: it may have been cut short. Ask for the Model file instead.'; $('err').hidden = false; });
 }
 fromLink();
 addEventListener('hashchange', fromLink);
