@@ -12,7 +12,7 @@ export const GATE = {
   overMajority: 0.2,    // held-out agreement must beat always answering the most common key by this much (20 points)
   overUntrained: 0.2,   // and beat an untrained head by this much
   // On the keys that are not none, it must also beat the commonest of them by overMajority (decide(), from 0.4.6).
-  noneRight: 0.5,       // of 5 or more keys of none (minPerKind), at least this many must come out as none (from 0.5.1)
+  eachRight: 0.5,       // of the keys of each answer (from 0.5.3), and of 5 or more keys of none (from 0.5.1), at least this many must come out right
   minSources: 5,        // with keys from this many texts or more, whole texts are kept out together (from 0.5.0)
   sure: 0.9,            // a model says unsure where that brings the answers it does give to 9 right in 10,
   answers: 0.5,         // as long as it still answers at least half
@@ -55,8 +55,10 @@ export function decide(counts, scores) {
   // measured before 0.4.6, and null where there is one answer or no none, since then there is nothing more to ask.
   const named = scores?.named, overNamed = !named || named.trained - named.majority >= GATE.overMajority - 1e-9;
   // And the other way round: a model that never says none can pass on its answers alone, and would give every stray item one of them.
-  const nones = scores?.nones, enoughNone = !nones || nones.keys < GATE.minPerKind || nones.right >= GATE.noneRight;
-  return { passed: enoughKeys && enoughPerKind && overMajority && overUntrained && overNamed && enoughNone, enoughKeys, enoughPerKind, moreKeys, needPerKind, overMajority, overUntrained, overNamed, enoughNone };
+  const nones = scores?.nones, enoughNone = !nones || nones.keys < GATE.minPerKind || nones.right >= GATE.eachRight;
+  // Nor may it hardly ever give one of its answers rightly while the others carry the total: the places of those it does not.
+  const weak = (scores?.each || []).flatMap((e, i) => (e.right >= GATE.eachRight ? [] : [i]));
+  return { passed: enoughKeys && enoughPerKind && overMajority && overUntrained && overNamed && enoughNone && !weak.length, enoughKeys, enoughPerKind, moreKeys, needPerKind, overMajority, overUntrained, overNamed, enoughNone, weak };
 }
 
 // ---- the head: one weight for each place of the list and each answer, trained by softmax regression ----
@@ -171,7 +173,7 @@ export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async
     const held = rows.filter((_, i) => fold[i] === f), shown = new Set(held.flatMap((r) => r.parts)), rest = rows.filter((r, i) => fold[i] !== f && !r.parts.some((p) => shown.has(p)));
     if (!held.length) continue;
     const head = rest.length ? J.fit(rest, dims, kinds) : blankHead(dims, kinds, job);
-    for (const r of held) { const a = J.say(head, r); told.push({ r, f, right: J.agree(a, r), p: J === sorting ? chances(numbers(head, r.x))[a] : 1 }); }
+    for (const r of held) { const a = J.say(head, r); told.push({ r, f, a, right: J.agree(a, r), p: J === sorting ? chances(numbers(head, r.x))[a] : 1 }); }
     await pause();
   }
   const mean = (l) => l.reduce((a, t) => a + t.right, 0) / l.length;
@@ -179,7 +181,10 @@ export async function trainAndCheck(list, kinds, dims, featuresOf, pause = async
   const blank = blankHead(dims, kinds, job), said = rows.filter((r) => !r.none), saidTold = told.filter((t) => !t.r.none);
   const named = job !== 'rank' && counts.none && (kinds > 1 || job === 'span') ? { trained: mean(saidTold), majority: best(said), keys: said.length } : null;
   const noneTold = told.filter((t) => t.r.none), nones = job !== 'rank' && noneTold.length ? { keys: noneTold.length, right: mean(noneTold) } : null;
-  const head = J.fit(rows, dims, kinds), scores = { trained: mean(told), majority: best(rows), named, nones, untrained: share((r) => J.say(blank, r)), folds: FOLDS, keys: n, sources };
+  // For each answer, the keys that hold it and how many of those the model gave it to. A span and a rank have no list of answers.
+  const holds = (v, i) => (Array.isArray(v) ? v.includes(i) : v === i);
+  const each = job === 'rank' || job === 'span' ? null : Array.from({ length: kinds }, (_, i) => { const own = told.filter((t) => holds(t.r.y, i)); return { keys: own.length, right: own.filter((t) => holds(t.a, i)).length / own.length }; });
+  const head = J.fit(rows, dims, kinds), scores = { trained: mean(told), majority: best(rows), named, nones, each, untrained: share((r) => J.say(blank, r)), folds: FOLDS, keys: n, sources };
   if (J === sorting) {   // unsure: each fifth is judged by a line drawn on the other four, so the figure is of keys the line never saw
     let kept = 0, right = 0;
     for (let f = 0; f < FOLDS; f++) { const others = told.filter((t) => t.f !== f); if (!others.length) continue; const line = lineFor(others); for (const t of told) if (t.f === f && t.p >= line) { kept++; right += t.right; } }

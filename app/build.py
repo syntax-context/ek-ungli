@@ -24,6 +24,8 @@ lessons = [l for l in lessons if l["from"] in {m["slug"] for m in models}]
 for f, o in (("models.json", models), ("lessons.json", lessons)): (DATA / f).write_text(json.dumps(o, ensure_ascii=False, indent=2) + "\n")
 # The demo models (demo/, out of git): each opens whole from Exemplars, fetched when asked for. A clone without demo/ builds with none.
 demos = sorted((SRC / "demo").glob("*-demo.json"))
+# Three ways of keying the same notes, with what each came to (demo/make-keys-that-teach.mjs). Also out of git, so a clone may have none.
+TEACH = json.loads((SRC / "demo" / "keys-that-teach.json").read_text()) if (SRC / "demo" / "keys-that-teach.json").exists() else None
 DEMOS = [{"file": f.name, **{k: json.loads(f.read_text())[k] for k in ("name", "about", "slots")}} for f in demos]
 VERSION = (HERE / "VERSION").read_text().strip()
 
@@ -82,7 +84,7 @@ KOHER = SRC.parents[2] / "koher" / "ui-system" / "koher-logo.svg"
 if KOHER.exists(): shutil.copy(KOHER, SRC / "brand" / "koher-logo.svg")
 koher = (SRC / "brand" / "koher-logo.svg").read_text().strip()
 page = (HERE / "index.template.html").read_text()
-for k, v in {"VERSION": VERSION, "MARK": mark, "KOHER": koher, "N": str(len(models)), "PARTS": data(parts), "MODELS": data(models), "LESSONS": data(lessons), "DEMOS": data(DEMOS),
+for k, v in {"VERSION": VERSION, "MARK": mark, "KOHER": koher, "N": str(len(models)), "PARTS": data(parts), "MODELS": data(models), "LESSONS": data(lessons), "DEMOS": data(DEMOS), "TEACH": data(TEACH),
              "MODELJS": data((HERE / "model.js").read_text()), "HELP": data(help_html)}.items():
     page = page.replace("{{" + k + "}}", v)
 out = HERE / "site"

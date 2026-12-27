@@ -7,7 +7,7 @@ import { pack, noneNote } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const json = (id) => JSON.parse($(id).textContent);
-const PARTS = json('parts-data'), MODELS = json('models-data'), LESSONS = json('lessons-data'), DEMOS = json('demos-data'), MODELJS = json('modeljs-data');
+const PARTS = json('parts-data'), MODELS = json('models-data'), LESSONS = json('lessons-data'), DEMOS = json('demos-data'), TEACH = json('teach-data'), MODELJS = json('modeljs-data');
 const VERSION = document.body.dataset.version;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const button = (text, cls, fn, title) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; if (title) b.title = title; return b; };
@@ -385,13 +385,15 @@ const AGREES = { several: 'How much of your answer each gives, on keys it was no
 const EASY = { several: '“Guessing” gives every item the same answers, the ones that agree best.', span: '“Guessing” marks nothing, or the same part of every text, whichever agrees best.', rank: '“Guessing” always takes the first, the second, the longer or the shorter, whichever agrees best.' };
 const countNames = () => (job() === 'rank' ? ['the first', 'the second'] : job() === 'span' ? ['marked'] : kinds().map((k, i) => k.trim() || 'answer ' + (i + 1)));
 // Why there is no passed model yet, in words that say what happened and what to do.
+const canRemove = () => !asks() && doc.slots['answers with'] !== 'yes or no' && kinds().length > 2;   // two answers are the least
 function tooFew(gate, counts) {
   if (gate.moreKeys) return 'Not yet. Key ' + gate.moreKeys + ' more ' + (gate.moreKeys === 1 ? 'item' : 'items') + ', with at least ' + GATE.minPerKind + ' for each answer.';
-  const short = countNames().map((k, i) => [k, counts.perKind[i]]).filter(([, n]) => n < GATE.minPerKind), can = !asks() && doc.slots['answers with'] !== 'yes or no' && kinds().length > 2;
-  return 'Not yet. ' + short.map(([k, n], i) => '“' + k + '” has ' + (n ? (i ? '' : 'only ') + n + (n === 1 ? ' key' : ' keys') : 'no keys')).join(', and ') + '. Key at least ' + GATE.minPerKind + ' items for ' + (short.length > 1 ? 'each' : 'it') + (can ? ', or remove ' + (short.length > 1 ? 'any answer you do not need' : 'it') + ', under Its answers.' : '.');
+  const short = countNames().map((k, i) => [k, counts.perKind[i]]).filter(([, n]) => n < GATE.minPerKind);
+  return 'Not yet. ' + short.map(([k, n], i) => '“' + k + '” has ' + (n ? (i ? '' : 'only ') + n + (n === 1 ? ' key' : ' keys') : 'no keys')).join(', and ') + '. Key at least ' + GATE.minPerKind + ' items for ' + (short.length > 1 ? 'each' : 'it') + (canRemove() ? ', or remove ' + (short.length > 1 ? 'any answer you do not need' : 'it') + ', under Its answers.' : '.');
 }
 function refused(gate, now, counts) {
-  if (gate.overMajority && gate.overUntrained && gate.overNamed) return 'Not yet. It missed most of the items you keyed as “none”, so it would give them an answer. Key more items as “none”, of the different kinds it will meet.';
+  if (gate.overMajority && gate.overUntrained && gate.overNamed) return 'Not yet.' + (gate.weak.length ? ' It got ' + gate.weak.map((i) => (Math.round(now.each[i].right * now.each[i].keys) || 'none') + ' of the ' + now.each[i].keys + ' items you keyed as “' + countNames()[i] + '”').join(', and ') + ', and it needs at least half. Key more items for ' + (gate.weak.length > 1 ? 'each of these answers' : 'that answer') + (canRemove() ? ', or remove ' + (gate.weak.length > 1 ? 'any you do not need' : 'it') + ' under Its answers.' : '.') : '')
+    + (gate.enoughNone ? '' : ' It missed most of the items you keyed as “none”, so it would give them an answer. Key more items as “none”, of the different kinds it will meet.');
   const named = gate.overMajority && gate.overUntrained, mine = named ? now.named.trained : now.trained, easy = named ? now.named.majority : now.majority;
   const most = Math.max(...counts.perKind), top = !named && counts.none > most ? 'none' : countNames()[counts.perKind.indexOf(most)];
   const other = named || !gate.overMajority ? (EASY[job()] ? 'Guessing without looking at the item' : 'Answering “' + top + '” every time') + ' would match you ' + pct(easy) + ' of the time.' : 'The same model before any training matched you ' + pct(now.untrained) + ' of the time.';
@@ -416,6 +418,7 @@ function keysSheet() {
     }
     box.append(bars, el('p', 'quiet', (AGREES[job()] || 'How often each agrees with keys it was not trained on') + ' (' + now.folds + ' rounds, each time keeping ' + (now.sources >= GATE.minSources ? 'whole texts, about a fifth of your keys,' : 'a fifth of your keys') + ' out). ' + (EASY[job()] || '“Commonest key” always gives the key you gave most.') + ' Yours must be at least ' + Math.round(GATE.overMajority * 100) + ' points above both.'));
     if (now.named) box.append(el('p', 'quiet', 'On the ' + now.named.keys + ' keys that are not none: your model ' + pct(now.named.trained) + ', ' + (EASY[job()] ? 'guessing without looking at the item ' : 'always giving the commonest of them ') + pct(now.named.majority) + '. It must be ' + Math.round(GATE.overMajority * 100) + ' points above here too. Otherwise a model could pass by getting the easy nones right and guessing the rest.'));
+    if (now.each) box.append(el('p', 'quiet', 'Of the items you keyed for each answer, your model got: ' + now.each.map((e, i) => countNames()[i] + ' ' + Math.round(e.right * e.keys) + ' of ' + e.keys).join(' · ') + '. Each needs at least half. An answer with fewer than about 15 keys often fails here, or passes by luck.'));
     if (now.nones) box.append(el('p', 'quiet', 'You keyed ' + now.nones.keys + (now.nones.keys === 1 ? ' item' : ' items') + ' as “none”, and your model said “none” for ' + Math.round(now.nones.right * now.nones.keys) + ' of them. ' + (now.nones.keys < GATE.minPerKind ? 'At least ' + GATE.minPerKind + ' are needed to check this.' : 'It needs at least half, or it will give an answer to items that no answer fits.')));
     if (now.answered != null && now.answered < 1) box.append(el('p', 'quiet', 'It says unsure when no answer stands clear of the others. It answered ' + pct(now.answered) + ' of the keys kept out and agreed with ' + pct(now.whenSure) + ' of those. The bars above count its nearest guess on every key, so saying unsure does not help it pass.'));
     if (now.sources != null && now.sources < GATE.minSources) box.append(el('p', 'quiet', job() === 'rank' ? 'Each comparison joins two texts, so whole texts cannot be kept apart here. A ' + unit() + ' kept out in one comparison is kept out in all.' : 'Your keys come from ' + (now.sources === 1 ? 'one text' : now.sources + ' texts') + ', so the same person’s words may be on both sides of this check, which makes it easier. Key from ' + GATE.minSources + ' texts or more, each by a different person, to try the model on people it has not read.'));
@@ -423,14 +426,14 @@ function keysSheet() {
   const verdict = el('p', 'verdict');
   if (why) verdict.textContent = why;
   else if (checking) verdict.textContent = 'Checking against keys held out of training…';
-  else if (now && passes() && (now.sources === undefined || (now.nones === undefined && job() !== 'rank' && counts.none >= GATE.minPerKind))) verdict.textContent = 'Passed an earlier check, which was easier than the present one. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
+  else if (now && passes() && (now.sources === undefined || (now.nones === undefined && job() !== 'rank' && counts.none >= GATE.minPerKind) || (now.each === undefined && !['rank', 'span'].includes(job())))) verdict.textContent = 'Passed an earlier check, which was easier than the present one. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
   else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. On keys it was not trained on, it is at least 20 points above both ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' and the same model untrained, so it can be downloaded.'; }
   else if (!gate.enoughKeys || !gate.enoughPerKind) verdict.textContent = tooFew(gate, counts);
   else if (now) verdict.textContent = refused(gate, now, counts);
   else verdict.textContent = 'Enough keys. Press Train, or key five more: it trains itself after every five.';
   box.append(verdict);
   const row = el('div', 'row');
-  row.append(button('Key items', 'btn go', () => (why ? toast(why) : showKeying())), button('My keys (' + keys.length + ')', 'btn', showKeys));
+  row.append(button('Key items', 'btn go', () => (why ? toast(why) : showKeying())), button('My keys (' + keys.length + ')', 'btn', showKeys), ...(TEACH ? [button('What keys that teach look like', 'btn', showTeach)] : []));
   // Train is always there; until training can run it says why instead.
   const notYet = why || (!gate.enoughKeys || !gate.enoughPerKind ? tooFew(gate, counts) : null);
   const train = button(checking ? 'Training…' : 'Train', 'btn', () => (notYet ? toast(notYet) : retrain())); train.disabled = checking; row.append(train);
@@ -835,6 +838,35 @@ function showDemos() {
     const list = el('div', 'list'); for (const d of DEMOS) list.append(entry(d.name, d.about, () => openDemo(d)));
     box.append(list);
   });
+}
+// The same made-up notes keyed three ways, and what the check says of each as the keys grow (his words, 27 December 2026: "a correct key
+// example", "consistent tellling - the point is to figure a machine teachable thing"). The figures are runs of keying.js, made once.
+const TEACH_SAYS = [
+  'These keys can teach the model. Each key follows one way of choosing, and words such as “mug” or “sun” give the answer away. Even so, 30 keys were often too few.',
+  'These keys follow one way of choosing too: the owner knows where each plant stands. But no note says it, so the model hardly did better than always giving the commonest key, even with 120 keys.',
+  'These are the notes and the question of the first panel, but one key in three was changed to the other answer, as when a person tires or changes their mind. Only the keys differ, and the model hardly did better than the commonest key.',
+];
+function showTeach() {
+  dialog((box) => {
+    box.classList.add('teach');
+    box.append(el('h2', null, 'What keys that teach look like'), el('p', null, 'The same made-up notes, left for a neighbour who is minding the plants, were keyed three ways. Steady keys follow one way of choosing from the first note to the last. Which way that is, you decide. The check cannot say whether it is right. It can only say whether this model picked it up.'));
+    const three = el('div', 'three');
+    TEACH.sets.forEach((S, i) => {
+      const card = el('section', 'way'), notes = el('ul', 'notes');
+      TEACH.notes.slice(0, 5).forEach((t, n) => { const li = el('li'); li.append(el('span', null, t), el('b', null, S.kinds[S.keys[n] - 1])); notes.append(li); });
+      const table = el('table'), head = el('tr'); head.append(el('th', null, 'Keys'), el('th', null, 'Matched'), el('th', null, 'Commonest key'), el('th', null, 'Passed')); table.append(head);
+      for (const a of S.at) { const tr = el('tr'); tr.append(el('td', null, String(a.keys)), el('td', null, pct(a.right)), el('td', null, pct(a.easy)), el('td', null, a.keys < GATE.minKeys ? 'too few to try' : a.passed + ' of ' + TEACH.orders)); table.append(tr); }
+      card.append(el('h3', null, S.name[0].toUpperCase() + S.name.slice(1)), el('p', 'ask', S.ask), notes, table, el('p', null, TEACH_SAYS[i]), button('Open these ' + TEACH.notes.length + ' keys', 'btn', () => { close(); openTeach(S); }));
+      three.append(card);
+    });
+    box.append(three, el('p', 'small', 'Each line is ' + TEACH.orders + ' trials, each with that many of the notes, drawn afresh. “Matched” is how often the model gave the same answer as the key, on keys kept out of training, and “commonest key” is what always giving the commonest key would have matched. Other texts and other questions will need more keys or fewer. When your own model is refused, the check cannot tell you whether the words or your keys are the reason. To find out, key some of the items again without looking at your first answers. If the two often differ, start with the keys.'));
+  });
+}
+function openTeach(S) {
+  const d = blank(); d.name = 'Keys: ' + S.name; d.about = S.ask + ' Made-up notes, to try the check on.';
+  Object.assign(d.slots, { does: 'sorts', reads: 'a sentence', 'answers with': 'a kind', 'starts from': 'nothing', 'runs on': 'a phone\'s browser', 'data comes from': 'texts people wrote' });
+  d.kinds = [...S.kinds]; d.texts = [...TEACH.notes]; d.keys = TEACH.notes.map((text, i) => ({ id: 'i' + fnv(text), key: S.keys[i], text, from: 's' + i }));
+  load(d); history.replaceState(null, '', location.pathname);
 }
 function showModels() {
   dialog((box) => {

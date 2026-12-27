@@ -47,3 +47,14 @@ assert.ok(h.scores.nones.right > 0.9);
 const { noneNote } = await import('../share.js');
 assert.match(noneNote({ nones: null }, 'one'), /because no items were keyed as “none”/); assert.match(noneNote({ nones: { keys: 4, right: 1 } }, 'span'), /only 4 items were keyed as “none”/);
 assert.equal(noneNote({ nones: { keys: 5, right: 0.6 } }, 'one') + noneNote({}, 'one') + noneNote({ nones: null }, 'rank'), '');
+
+// an answer the model hardly ever gives rightly is hidden by the others (found by the lab's prover, 26 December 2026): 6 keys in the second answer's words
+for (const job of ['one', 'several']) {
+  const all = Array.from({ length: 66 }, (_, i) => { const key = i < 60 ? 1 + (i % 2) : 3; return { id: String(i), key: job === 'one' ? key : [key], text: some(WORDS, 6) + ' ' + some([['drum', 'bucket', 'pipe', 'leak'], ['exam', 'marks', 'paper', 'hall']][key === 1 ? 0 : 1], 3) }; });
+  const o = await trainAndCheck(all, 3, DIMS, f, undefined, job);
+  assert.ok(o.gate.overMajority && o.gate.overUntrained && o.gate.overNamed && o.gate.enoughNone, 'it passed everything asked before 0.5.3');
+  assert.ok(!o.gate.passed, 'and is refused now');
+  assert.deepEqual(o.scores.each.map((e) => e.keys), [30, 30, 6]); assert.deepEqual(o.gate.weak, [2]);
+}
+// a model measured before has no figure for each answer and keeps its result
+assert.deepEqual(decide({ total: 40, perKind: [20, 20], none: 0 }, { trained: 0.9, majority: 0.5, untrained: 0.5 }).weak, []);

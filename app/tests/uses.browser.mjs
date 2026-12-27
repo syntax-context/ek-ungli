@@ -9,8 +9,8 @@ await new Promise((ok) => srv.listen(0, ok));
 const b = await chromium.launch({ channel: 'chrome' }), p = await b.newPage();
 await p.addInitScript(() => localStorage.setItem('ek-ungli-seen', '1')); await p.goto('http://localhost:' + srv.address().port);
 let bad = 0; const check = (what, ok) => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what); };
-const open = async (name, kinds, rows) => {   // rows: [text, key]
-  const slots = { does: 'sorts', reads: 'a sentence', 'answers with': 'a kind', 'starts from': 'nothing', 'learns from': 'your own keys', 'runs on': "a phone's browser", 'data comes from': 'texts people wrote', 'how many': 'a few dozen' };
+const open = async (name, kinds, rows, answers = 'a kind') => {   // rows: [text, key]
+  const slots = { does: 'sorts', reads: 'a sentence', 'answers with': answers, 'starts from': 'nothing', 'learns from': 'your own keys', 'runs on': "a phone's browser", 'data comes from': 'texts people wrote', 'how many': 'a few dozen' };
   const doc = { format: 'ek-ungli model', version: '0.5.1', id: 'use' + name, name, about: '', slots, kinds, texts: [rows.map((r) => r[0]).join(' ')], keys: rows.map(([text, key], i) => ({ id: 'u' + i, text, key })), unplaced: [], at: '2026-12-26T18:30:00.000Z' };
   await p.setInputFiles('#openFile', { name: name + '.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) });
   await p.waitForFunction((n) => document.getElementById('name').value === n, name);
@@ -35,4 +35,34 @@ await open('empty', ['deadline', 'venue change', 'lost and found'], THINGS.slice
 const short = await verdict(); console.log('     ' + short);
 check('the answers with too few keys are named, with their counts', /“lost and found” has no keys/.test(short) && /“venue change” has (only )?3 keys/.test(short) && !/“deadline”/.test(short));
 check('both ways out are offered', /at least 5/.test(short) && /remove/i.test(short));
+
+// An answer hidden by the others: 6 keys written in the second answer's words (0.5.3)
+const pick = (l, i) => l[i % l.length], A = ['drum', 'bucket', 'pipe', 'leak', 'tank'], B = ['exam', 'marks', 'class', 'hall', 'book'];
+await open('weak', ['water', 'school', 'kindness'], Array.from({ length: 66 }, (_, i) => { const key = i < 60 ? 1 + (i % 2) : 3, W = key === 1 ? A : B; return [`Note ${i} on the ${pick(W, i)} and the ${pick(W, i * 3 + 1)} near the ${pick(W, i + 2)}.`, key]; }));
+await p.locator('#keys .btn', { hasText: /^Train$/ }).click();
+await p.waitForFunction(() => /^(Passed|Not yet)/.test(document.querySelector('#keys .verdict').textContent), null, { timeout: 60000 });
+const weak = await verdict(); console.log('     ' + weak);
+check('an answer it mostly misses is named, with its count and what to do', /(\d|none) of the 6 items you keyed as “kindness”/.test(weak) && /at least half/.test(weak) && /remove it/.test(weak));
+check('the slate gives the count for every answer', /water \d+ of 30 · school \d+ of 30 · kindness \d of 6/.test(await p.innerText('#keys')));
+
+// With only two answers, or yes or no, there is nothing to remove, so it is told only to key more
+const two = Array.from({ length: 100 }, (_, i) => [i < 78 ? 'The drum has a leak.' : 'The exam is in the hall.', i < 50 ? 1 : 2]);   // 28 of the second answer's 50 keys are on the first one's sentence
+for (const answers of ['a kind', 'yes or no']) {
+  await open('two ' + answers, ['water', 'school'], two, answers);
+  await p.locator('#keys .btn', { hasText: /^Train$/ }).click();
+  await p.waitForFunction(() => /^(Passed|Not yet)/.test(document.querySelector('#keys .verdict').textContent), null, { timeout: 60000 });
+  const said = await verdict(); console.log('     ' + said); check('two answers, ' + answers + ': only told to key more', /of the 50 items you keyed as “school”|of the 50 items you keyed as “no”/.test(said) && !/remove/.test(said));
+}
+
+// The same notes keyed three ways: each opens as keys to train, and the page says of each what the example says (a clone without demo/ has none)
+if (await p.locator('#keys .btn', { hasText: 'What keys that teach' }).count()) {
+  for (const [i, passes] of [true, false, false].entries()) {
+    await p.locator('#keys .btn', { hasText: 'What keys that teach' }).click();
+    if (!i && process.argv[3]) for (const w of [1920, 760]) { await p.setViewportSize({ width: w, height: 1080 }); await p.evaluate(() => { document.getElementById('box').scrollTop = 0; }); await p.screenshot({ path: `${process.argv[3]}/teach-${w}.png` }); check('no sideways scroll at ' + w, await p.evaluate(() => { const x = document.getElementById('box'); return x.scrollWidth <= x.clientWidth + 1; })); }
+    await p.locator('.way .btn').nth(i).click();
+    await p.locator('#keys .btn', { hasText: /^Train$/ }).click();
+    await p.waitForFunction(() => /^(Passed|Not yet)/.test(document.querySelector('#keys .verdict').textContent), null, { timeout: 60000 });
+    const said = await verdict(); check('example ' + (i + 1) + (passes ? ' passes' : ' is refused'), said.startsWith('Passed') === passes);
+  }
+}
 await b.close(); srv.close(); console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0);

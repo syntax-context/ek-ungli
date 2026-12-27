@@ -278,3 +278,20 @@ footer .koher { margin: -4px 12px -4px 0; }
 .answers.orders ol { margin: 6px 0 0; padding-left: 22px; } .answers.orders li { font-size: 15px; margin-bottom: 5px; } .answers.orders li small { display: inline; margin-left: 8px; color: var(--chalk-dim); }
 .answers.orders small { color: var(--chalk-dim); }
 @media (max-width: 640px) { .item.two { grid-template-columns: 1fr; } .keyrow.pressed { grid-template-columns: 1fr; } }
+
+/* what keys that teach look like: the same notes keyed three ways, side by side */
+.box.teach { max-width: 1240px; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 16px 0 12px; }
+.way { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); background: #fbfaf6; padding: 14px 16px 16px; }
+.way h3 { font-size: 20px; }
+.way p { margin: 8px 0 12px; }
+.way .ask { color: var(--muted); margin: 2px 0 8px; }
+.way .btn { margin-top: auto; align-self: flex-start; }
+.way .notes { list-style: none; margin: 0 0 12px; padding: 0; font-size: 14.5px; }
+.way .notes li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--paper-2); min-height: 56px; }
+.way .notes b { font: 700 16px/1.3 var(--hand); }
+.way table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+.way th, .way td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--paper-2); vertical-align: bottom; }
+.way th { font-weight: 600; font-size: 13px; line-height: 1.2; }
+.teach .small { max-width: 90ch; color: var(--muted); font-size: 14px; }
+@media (max-width: 900px) { .three { grid-template-columns: 1fr; } .way .notes li { min-height: 0; } }
