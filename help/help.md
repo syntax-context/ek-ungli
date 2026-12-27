@@ -163,6 +163,8 @@ The files are tied to the keys they were trained on. If you change a key, the do
 
 The section also says what the file keeps for the next version of your model: the items you were unsure of, the items you were unsure of when asked again, and the items where your two keys differ. The model does not learn from any of these. They are kept so that the next version can begin from them.
 
+**Never share the working file or publish it with a model.** It holds every text in full, with your key for each one. Anyone who opens it can read what people wrote or said, and how you read them. They may never have agreed to that, and once a copy is out you cannot take it back. To give somebody your model, use **Share**, **Model file**, **Page** or **Code**, which hold no texts and no keys.
+
 ## 9. Share your model
 
 A model that has passed can go to other people in four ways, from the buttons under Download.
@@ -176,7 +178,7 @@ A model that has passed can go to other people in four ways, from the buttons un
 - **Let them run it in Run a model.** Whoever you send the model file, the page or the code to can open it in ek-ungli's runner, the next section, and run it on one item or many.
 - **Give the code to a program.** The **Code** file goes to whoever builds the system around your model. Their program imports it and calls `answer(text)`; it runs in a browser or in Node, and needs nothing else. The **Model file** carries the same model as data, for a program that reads JSON.
 
-None of these files holds your keys or your texts, so they can go to anyone. Your **Save file** is different: it holds every text and key, so share it only with someone who should see them, such as a partner checking your keys, and never when the texts are other people's writing they did not agree to share.
+None of these files holds your keys or your texts, so they can go to anyone. Your **Save file** is different: it holds every text in full and every key, so never share it or publish it with a model. It is the working file, and section 8 says why.
 
 When you share a model, say what it answers, what it was trained on, and its three figures from the slate: a model is only as good as the keys behind it, and the person using it should know that.
 

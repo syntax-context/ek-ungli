@@ -304,3 +304,4 @@ footer .koher { margin: -4px 12px -4px 0; }
 .differs small { display: block; color: var(--chalk-dim); }
 @media (max-width: 600px) { .differs { grid-template-columns: 1fr 1fr; } .differs > div:first-child { grid-column: 1 / -1; } }
 #exportSheet h3 { margin-top: 18px; }
+#exportSheet .keep { color: var(--ink); border-left: 3px solid var(--slate); padding: 4px 0 4px 10px; }   /* the warning on the working file */

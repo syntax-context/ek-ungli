@@ -150,8 +150,9 @@ for (const w of [1920, 760, 390]) { await p.setViewportSize({ width: w, height: 
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#saveBtn')]), saved = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
   const dlText = await p.innerText('#exportSheet');
   check('the download section offers the working file before the model has passed, and says what is kept for the next version', /Not yet|has not passed/.test(dlText) && /Working file/.test(dlText) && /Kept in it for the next version of your model: 1 item you were unsure of, 1 item you were unsure of when asked again/.test(dlText));
-  if (process.argv[3]) for (const w of [1920, 390]) { await p.setViewportSize({ width: w, height: 1000 }); await p.locator('#exportSheet').screenshot({ path: `${process.argv[3]}/work-${w}.png` }); }
+  if (process.argv[3]) for (const w of [1920, 390]) { await p.setViewportSize({ width: w, height: 1400 }); if (w === 390) await p.evaluate(() => document.body.classList.add('tray-closed')); await p.locator('#exportSheet').screenshot({ path: `${process.argv[3]}/work-${w}.png` }); }
   const [dl2] = await Promise.all([p.waitForEvent('download'), p.locator('#exportSheet .btn', { hasText: 'Working file' }).click()]), work = JSON.parse(fs.readFileSync(await dl2.path(), 'utf8'));
+  check('the download section says never to share the working file, and why', /Never share this file or publish it with a model/.test(dlText) && /holds every text in full/.test(dlText) && /cannot take it back/.test(dlText));
   check('the working file holds the keys, the second keys and both kinds of unsure', work.format === 'ek-ungli model' && work.keys.length === 39 && work.unsure.length === 1 && work.again.length === 3 && work.texts.length === 1);
   check('both are saved in the file', [1, 2].includes(saved.unsure?.[0]?.was) && saved.again?.filter((x) => x.key === 'u').length === 1 && saved.again?.length === 3); }
 await b.close(); srv.close(); console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0);

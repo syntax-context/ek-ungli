@@ -651,7 +651,8 @@ function exportSheet() {
   const n = unsureNow().length, asked = againUnsure().length, d = sameness(doc.again, K(), job()).differ.length, items = (c) => c + (c === 1 ? ' item' : ' items');
   const kept = [n && items(n) + ' you were unsure of', asked && items(asked) + ' you were unsure of when asked again', d && items(d) + ' where your two keys differ'].filter(Boolean);
   const work = el('div', 'row'); work.append(button('Working file', 'btn', saveWork));
-  box.append(el('h3', null, 'Working file'), el('p', null, 'Your texts, your keys, the items you keyed again and what you were unsure of, in one file that ek-ungli opens again. You can download it at any time, whether or not the model has passed.' + (kept.length ? ' Kept in it for the next version of your model: ' + kept.join(', ') + '. The model does not learn from these.' : '')), work);
+  box.append(el('h3', null, 'Working file'), el('p', null, 'Your texts, your keys, the items you keyed again and what you were unsure of, in one file that ek-ungli opens again. You can download it at any time, whether or not the model has passed.' + (kept.length ? ' Kept in it for the next version of your model: ' + kept.join(', ') + '. The model does not learn from these.' : '')),
+    el('p', 'keep', 'Never share this file or publish it with a model. It holds every text in full, with your key for each one, so anyone who opens it can read what people wrote or said and how you read them. They may never have agreed to that, and once a copy is out you cannot take it back. To share a model, use Share, Model file, Page or Code: none of them holds a text or a key.'), work);
 }
 const saveWork = () => { const t = JSON.stringify({ format: 'ek-ungli model', version: VERSION, ...doc }); save(t, fileName('.json', t), 'application/json'); };
 const slug = () => (doc.name || 'ek-ungli-model').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ek-ungli-model';
