@@ -1,5 +1,7 @@
 # How to use ek-ungli
 
+Tell it how you read. See if a small model can be taught.
+
 ek-ungli makes one NSMnum (Narrow Small Model [numerating], said en-ess-em-num): a small model. It reads text (a sentence, two sentences or a passage) or something that is not text: a row of numbers, a window of sensor readings, codes, an image such as a photograph or a diagram, or a second of sound such as a spoken word. It does one job with what it reads: it sorts it, matches it to a list, ranks it, points at words in it, or fills a gap in it. It answers with a number, or with none, which code reads as *don't know*. It never writes text. You lay the model out from blocks, key your own texts one press at a time, and it trains in your browser from those keys alone. You can download it once it passes the gate in step 5, which checks it against keys it was not trained on.
 
 This guide goes through the page in the order you use it. It is the page's **Help** menu, and it can be downloaded as a designed PDF with pictures of every part: https://ek-ungli.koher.app/ek-ungli-help.pdf
@@ -112,6 +114,24 @@ A model that passed before 26 December 2026 passed an easier check. It stays as 
 A model that gives one answer, or fills a gap, can also say **unsure**. It says so when its answer is weak. ek-ungli sets the limit so that the answers the model does give are right about nine times in ten on the held-out keys. But the model must answer at least half of them, so it may be right less often than that. The slate says how many of the held-out keys it answered and how often those answers were right. Saying unsure never helps a model pass, because the bars count its nearest guess on every key. In a program, unsure comes back as nothing, as none does, so a person can take it from there.
 
 When it passes, the slate says **Passed** in yellow, and the downloads open. When it does not, the verdict says what is short. If an answer has too few keys, it names the answer, and you can key at least 5 items for it or remove it. If the model gets one answer wrong most of the time, it names that answer: key more items for it or, if the model has more than two answers, remove it. If the agreement is short, it says how often your model matched you, and how often giving your commonest answer every time would have. Key more items then, and give similar items the same key. Some tasks never pass, however many items you key: the model counts words, word pairs and pieces of words, and a task whose answer is not in the words, such as whether an answer answers its question, cannot be learnt from them.
+
+### Key some again
+
+A refusal alone cannot tell you why. Perhaps you would not give the same items the same keys again. Perhaps you would, and this model cannot learn how you choose. **Key some again**, on the Keys slate once there are 30 keys, tells the two apart.
+
+It shows items you have keyed before, in a new order and some from each answer, and hides the key you gave them. Here, keys are consistent when the same person, asked the same question about the same passage, gives the same key again without seeing the first one. That is all it means. It does not mean that others agree with you, that your keys are right, or that you key similar items alike.
+
+It asks for 30 at first, and reads nothing until there are 20. You can stop whenever you like and go on another day. If you key the items again a few minutes after the first time, you may only be remembering them, so a day or more between the two tells you more.
+
+The second keys are kept apart from your keys. The model never learns from them and they do not count in its check. Changing or deleting a key later leaves them as they were. Under **Keyed again** the slate gives how many came out the same, the range the true share could lie in, how many luck alone would have matched, and the count for each answer. It also lists the items where your two keys differ, side by side. Neither key is changed, and a difference may only mean that your answer changed, or that both answers are true.
+
+A refusal then reads in one of three ways:
+
+- **Steady, and refused**: this model could not learn how you choose from these keys. More keys may help, or the answer may not be in the words.
+- **Not steady**: it is not yet known whether this model could learn it. Look at the items where your two keys differ.
+- **No items keyed again**: you cannot tell which.
+
+The page calls keys steady when the count is at least 60 in 100 of the way from what luck would give to all the same. For two answers given about equally often, that is 16 of 20, or 24 of 30. This line was set on 27 December 2026. In trials on made-up keys at 20 items, somebody who changed 5 in 100 of their keys was called steady 96 times in 100, and somebody who changed 20 in 100 was called steady 18 times in 100. Where one answer is far commoner than the other, luck matches more, and fewer people who change a few keys are called steady. There is no reading for several answers or for pointing, because there one key can be partly the same as another.
 
 ## 6. Test it
 

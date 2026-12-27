@@ -295,3 +295,11 @@ footer .koher { margin: -4px 12px -4px 0; }
 .way th { font-weight: 600; font-size: 13px; line-height: 1.2; }
 .teach .small { max-width: 90ch; color: var(--muted); font-size: 14px; }
 @media (max-width: 900px) { .three { grid-template-columns: 1fr; } .way .notes li { min-height: 0; } }
+
+/* keyed again: the two keys of an item side by side; neither is changed */
+.again { margin-top: 18px; padding-top: 12px; border-top: 2px solid var(--line); max-width: 720px; }
+.again details { margin: 8px 0; }
+.again summary { cursor: pointer; font-size: 14px; }
+.differs { display: grid; grid-template-columns: 1fr 120px 120px; gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.differs small { display: block; color: var(--chalk-dim); }
+@media (max-width: 600px) { .differs { grid-template-columns: 1fr 1fr; } .differs > div:first-child { grid-column: 1 / -1; } }

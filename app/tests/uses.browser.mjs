@@ -65,4 +65,46 @@ if (await p.locator('#keys .btn', { hasText: 'What keys that teach' }).count()) 
     const said = await verdict(); check('example ' + (i + 1) + (passes ? ' passes' : ' is refused'), said.startsWith('Passed') === passes);
   }
 }
+// Keying again (0.5.4): the first key hidden, stop and go on, the count beside luck, and the refusal read three ways
+await open('floats again', ['floats', 'sinks'], THINGS.map(([t, k]) => [`Tell me about the ${t} in the water.`, +k]));
+await p.locator('#keys .btn', { hasText: /^Train$/ }).click();
+await p.waitForFunction(() => /^(Passed|Not yet)/.test(document.querySelector('#keys .verdict').textContent), null, { timeout: 60000 });
+const bars = await p.innerText('#keys .bars'), before = await verdict();
+check('with no second keys, the refusal says it cannot tell which', /cannot tell whether you would give the same items the same keys again/.test(before) && /Key some again/.test(before));
+const firstOf = (text) => +THINGS.find(([t]) => text.includes(`the ${t} in`))[1];
+const keyAgain = async (count, how) => { for (let i = 0; i < count; i++) { const text = await p.innerText('#sheet .item'); await p.keyboard.press(String(how(firstOf(text), i))); } };
+await p.locator('#keys .btn', { hasText: 'Key some again' }).click();
+const sheet = await p.innerText('#box'), lit = await p.locator('#sheet .on, #sheet [aria-pressed="true"]').count();
+check('the sheet asks again with the first key not shown, and says what a repeat measures', /keyed again/.test(sheet) && /remembering/.test(sheet));
+await keyAgain(10, (k) => k); await p.keyboard.press('Escape');
+check('no key is shown as given on the second sheet', lit === 0);
+check('stopped at 10: no reading yet, and how many more', /same key to 10 of 10 items[\s\S]*Key 10 more again/.test(await p.innerText('#keys .again')));
+await p.locator('#keys .btn', { hasText: 'Key some again' }).click(); await keyAgain(20, (k) => k); await p.keyboard.press('Escape');
+const steadySaid = await verdict(); console.log('     ' + steadySaid);
+check('steady and refused: this model could not learn them', /your keys were steady, and this model could not learn them/.test(steadySaid));
+const agv = await p.innerText('#keys .again');
+check('the count sits beside luck and a range', /by luck/.test(agv) && /anywhere from \d+% to \d+%/.test(agv) && /floats \d+ of \d+ · sinks \d+ of \d+/.test(agv));
+check('the model and its keys are as they were', (await p.innerText('#keys .bars')) === bars && /My keys \(40\)/.test(await p.innerText('#keys')));
+await p.locator('#keys .again .btn', { hasText: 'Forget these second keys' }).click(); await p.locator('#keys .again .btn', { hasText: 'Really forget' }).click();
+await p.locator('#keys .btn', { hasText: 'Key some again' }).click(); await keyAgain(30, (k, i) => (i % 2 ? k : 3 - k)); await p.keyboard.press('Escape');
+const loose = await verdict(); console.log('     ' + loose);
+check('not steady: not known yet, and where they differ', /not steady enough to say whether this model could learn/.test(loose) && /items where your two keys differ/.test(await p.innerText('#keys .again')));
+const all = await p.innerText('#keys');
+await p.locator('#keys .again details').evaluate((d) => { d.open = true; });
+check('where the keys differ, each is named by its answer', /first\s*(floats|sinks)\s*second\s*(floats|sinks)/.test(await p.innerText('#keys .again details')) && !/don’t know/.test(await p.innerText('#keys .again details')));
+check('a difference is never called a mistake', !/\b(error|errors|wrong|mistake|mistakes|unreliable|inconsistent)\b/i.test(all.split('Keyed again')[1] || ''));
+for (const w of [1920, 760, 390]) { await p.setViewportSize({ width: w, height: 1000 }); await p.locator('#keys .again details').evaluate((d) => { d.open = true; }); if (process.argv[3]) await p.locator('#keys').screenshot({ path: `${process.argv[3]}/again-${w}.png` }); }
+// Removing an answer while second keys exist: those that held it go, the rest are moved with the keys and counted as before
+{ const slots = { does: 'sorts', reads: 'a sentence', 'answers with': 'a kind', 'starts from': 'nothing', 'learns from': 'your own keys', 'runs on': "a phone's browser", 'data comes from': 'texts people wrote', 'how many': 'a few dozen' };
+  const W = [['drum', 'bucket', 'pipe'], ['exam', 'marks', 'hall'], ['friend', 'gift', 'help']], keys = Array.from({ length: 36 }, (_, i) => ({ id: 'r' + i, text: `Note ${i} about the ${W[i % 3][i % 2]} and the ${W[i % 3][2]}.`, key: 1 + (i % 3) }));
+  const pick = (want, n) => keys.filter((k) => k.key === want).slice(0, n);
+  const again = [...pick(1, 8).map((k) => ({ ...k, first: 1 })), ...pick(3, 6).map((k) => ({ ...k, first: 3 })), ...pick(2, 3).map((k) => ({ ...k, first: 2 })), ...pick(1, 11).slice(8).map((k) => ({ ...k, first: 1, key: 2 }))].map(({ id, text, first, key }) => ({ id, text, first, key }));
+  const doc = { format: 'ek-ungli model', version: '0.5.4', id: 'useremove', name: 'remove', about: '', slots, kinds: ['water', 'school', 'kindness'], texts: [keys.map((k) => k.text).join(' ')], keys, again, unplaced: [], at: '2026-12-27T07:00:00.000Z' };
+  await p.setInputFiles('#openFile', { name: 'remove.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) });
+  await p.waitForFunction(() => document.getElementById('name').value === 'remove');
+  check('a file with second keys opens with them', /same key to 17 of 20 items/.test(await p.innerText('#keys .again')));
+  const x = p.locator('#kindsSheet button[title="Remove"]').nth(1); await x.click(); await x.click();
+  await p.waitForFunction(() => !/school/.test(document.getElementById('kindsSheet').innerText) || document.querySelectorAll('#kindsSheet input').length === 2, null, { timeout: 10000 }).catch(() => {});
+  const left = await p.innerText('#keys .again').catch(() => '');
+  check('removing an answer drops the second keys that held it and moves the rest', /same key to 14 of 14 items/.test(left) && /water 8 of 8 · kindness 6 of 6/.test(left) && !/school/.test(left)); }
 await b.close(); srv.close(); console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0);

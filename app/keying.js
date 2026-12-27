@@ -17,6 +17,9 @@ export const GATE = {
   sure: 0.9,            // a model says unsure where that brings the answers it does give to 9 right in 10,
   answers: 0.5,         // as long as it still answers at least half
 };
+// Keying some items a second time (0.5.4): the least that says anything, the number asked for, and how far from luck (0) to always
+// the same (1) the count must lie to be called steady: with two answers drawn evenly, luck gives half, so 0.6 is 8 in 10. steady was set by Prayas on 27 December 2026, 07:11:10 ("agreed", through academic); the trials behind it are in demo/try-keying-twice.mjs and NOTES.md.
+export const AGAIN = { least: 20, asked: 30, steady: 0.6 };
 export const FOLDS = 5;                         // agreement is measured on keys held out of training, 5-fold
 const EPOCHS = 300, RATE = 0.05, L2 = 1e-3;     // fixed, so the same keys give the same weights and the same scores
 const FOLD_SEED = 11, UNTRAINED_SEED = 1;
@@ -35,6 +38,38 @@ export function latestKeys(list = [], kinds, job = 'one') {
   const latest = new Map();
   for (const k of list) if (k && typeof k.id === 'string' && typeof k.text === 'string' && VALID[job](k.key, kinds)) { latest.delete(k.id); latest.set(k.id, k); }
   return [...latest.values()];
+}
+// Second keys: {id, text, first, key}, kept in a list of their own. first is the key as it was when the item was keyed again, so changing
+// or deleting a key later does not change this count. Nothing that trains or checks a model reads them.
+export function seconds(list = [], kinds, job = 'one') {
+  const latest = new Map();
+  for (const s of list) if (s && typeof s.id === 'string' && typeof s.text === 'string' && VALID[job](s.first, kinds) && VALID[job](s.key, kinds)) { latest.delete(s.id); latest.set(s.id, s); }
+  return [...latest.values()];
+}
+export const sameKey = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The answers a key is counted under: places from 0, and one more place, the last, for none.
+const PLACES = { span: 1, rank: 2 };
+export const under = (key, kinds, job) => (isNone(key) ? [PLACES[job] ?? kinds] : job === 'span' ? [0] : [key].flat().map((v) => v - 1));
+// How many second keys are the same as the first, over all and for each answer first given, with the range the true share could lie in
+// (Wilson, 95 in 100), and the share that would match by luck: the same first and second keys, dealt to these items without looking.
+// steady is null with too few, where every key is one answer so that luck gives all, and for the two jobs where one key can be partly the same as another.
+export function sameness(list, kinds, job = 'one') {
+  const all = seconds(list, kinds, job), n = all.length, same = all.filter((s) => sameKey(s.first, s.key)).length, z = 1.96, p = n ? same / n : 0;
+  const mid = (p + z * z / (2 * n)) / (1 + z * z / n), half = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n);
+  const each = Array.from({ length: (PLACES[job] ?? kinds) + 1 }, (_, i) => { const own = all.filter((s) => under(s.first, kinds, job).includes(i)); return { keys: own.length, same: own.filter((s) => sameKey(s.first, s.key)).length }; });
+  const share = (side) => { const m = new Map(); for (const s of all) { const v = JSON.stringify(s[side]); m.set(v, (m.get(v) || 0) + 1 / n); } return m; }, first = share('first'), again = share('key');
+  const luck = [...first].reduce((a, [v, q]) => a + q * (again.get(v) || 0), 0);
+  return { n, same, luck, low: n ? Math.max(0, mid - half) : 0, high: n ? Math.min(1, mid + half) : 1, each, differ: all.filter((s) => !sameKey(s.first, s.key)), steady: n < AGAIN.least || luck > 1 - 1e-9 || ['several', 'span'].includes(job) ? null : (p - luck) / (1 - luck) >= AGAIN.steady - 1e-9 };
+}
+// What to key again: as many as asked for, taken from each answer in turn, so that a rare one is not missed, and then shuffled.
+export function drawAgain(keys, list, kinds, job, want, mix) {
+  const done = seconds(list, kinds, job), have = new Set(done.map((s) => s.id)), left = mix(keys.filter((k) => !have.has(k.id))), out = [];
+  const count = Array((PLACES[job] ?? kinds) + 1).fill(0); for (const s of done) for (const i of under(s.first, kinds, job)) count[i]++;
+  while (out.length < want && left.length) {
+    const open = count.map((n, i) => [n, i]).filter(([, i]) => left.some((k) => under(k.key, kinds, job).includes(i))).sort((a, b) => a[0] - b[0]);
+    const k = left.splice(left.findIndex((k) => under(k.key, kinds, job).includes(open[0][1])), 1)[0]; out.push(k); for (const i of under(k.key, kinds, job)) count[i]++;
+  }
+  return mix(out);
 }
 export const isNone = (key) => key === 0 || (Array.isArray(key) && !key.length);
 export function keyCounts(keys, kinds, job = 'one') {

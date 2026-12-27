@@ -2,7 +2,7 @@
 // from nothing, and downloadable only once keys held out of training show a difference (the gate in keying.js, as in taali:
 // Prayas, 30 November 2026, "dysfunctional nsmnum projects should not be exportable"). Nothing is sent anywhere.
 import { features, DIMS, pictureOf, SIDE, ENCODER, soundOf, soundSamples, RATE, isSoundRead, jobOf, answerOf, inWords, gapFeatures, wordRows, tokens, GAP } from './model.js';
-import { GATE, FOLDS, latestKeys, keyCounts, decide, trainAndCheck, blankHead, hashOf } from './keying.js';
+import { GATE, AGAIN, FOLDS, seconds, sameness, drawAgain, latestKeys, keyCounts, decide, trainAndCheck, blankHead, hashOf } from './keying.js';
 import { pack, noneNote } from './share.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,9 +27,9 @@ const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]');
 const write = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { toast('This browser would not keep the model. Save it as a file to keep it.'); } };
 const FIXED = Object.fromEntries(PARTS.filter((t) => t.fixed).map((t) => [t.name, t.fixed]));   // keying is compulsory, as in taali
 const COMPARED = 'comparisons you made';   // how a ranking is keyed; every other job is keyed by its answer
-const blank = () => ({ id: newId(), name: '', about: '', slots: { ...FIXED }, kinds: ['', ''], ask: '', texts: [], sources: [], keys: [], model: null, unplaced: [], at: new Date().toISOString() });
+const blank = () => ({ id: newId(), name: '', about: '', slots: { ...FIXED }, kinds: ['', ''], ask: '', texts: [], sources: [], keys: [], again: [], model: null, unplaced: [], at: new Date().toISOString() });
 // A file or a kept model from an older version is filled in, never refused.
-const upgrade = (d) => ({ ...blank(), ...d, slots: { ...(d.slots || {}), ...FIXED, ...(d.slots?.does === 'ranks' ? { 'learns from': COMPARED } : {}) }, sources: (d.texts || []).map((_, i) => d.sources?.[i] || 's' + i), kinds: Array.isArray(d.kinds) ? d.kinds : ['', ''], texts: d.texts || [], keys: d.keys || [], unplaced: d.unplaced || [] });
+const upgrade = (d) => ({ ...blank(), ...d, slots: { ...(d.slots || {}), ...FIXED, ...(d.slots?.does === 'ranks' ? { 'learns from': COMPARED } : {}) }, sources: (d.texts || []).map((_, i) => d.sources?.[i] || 's' + i), kinds: Array.isArray(d.kinds) ? d.kinds : ['', ''], texts: d.texts || [], keys: d.keys || [], again: d.again || [], unplaced: d.unplaced || [] });
 let doc, keepTimer;
 function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(() => { doc.at = new Date().toISOString(); write([doc, ...read().filter((d) => d.id !== doc.id)]); }, 300); }
 
@@ -112,6 +112,7 @@ function recordButton(got, every = false) {
 const base = () => ({ starts: doc.slots['starts from'] || 'nothing', reads: doc.slots.reads || '', kinds: K(), dims: DIMS, ...(job() === 'one' ? {} : { job: job() }) });   // what the head's numbers depend on
 const pct = (v) => Math.round(v * 100) + '%';
 const keysNow = () => latestKeys(doc.keys, K(), job());
+const againNow = () => seconds(doc.again, K(), job());
 const countsNow = (keys = keysNow()) => keyCounts(keys, K(), job());
 const passes = () => Boolean(doc.model) && doc.model.trainedOn === hashOf(keysNow(), base(), doc.model.head);
 
@@ -292,6 +293,8 @@ function kindsSheet() {
 function removeKind(i) {
   const up = (v) => (v > i + 1 ? v - 1 : v);
   doc.keys = Array.isArray(keysNow()[0]?.key) ? keysNow().filter((k) => !k.key.includes(i + 1)).map((k) => ({ ...k, key: k.key.map(up) })) : keysNow().filter((k) => k.key !== i + 1).map((k) => ({ ...k, key: up(k.key) }));
+  const holds = (v) => [v].flat().includes(i + 1), moved = (v) => (Array.isArray(v) ? v.map(up) : up(v));
+  doc.again = againNow().filter((s) => !holds(s.first) && !holds(s.key)).map((s) => ({ ...s, first: moved(s.first), key: moved(s.key) }));
   doc.kinds.splice(i, 1); keep(); draw(); resetKeying();
 }
 
@@ -336,7 +339,7 @@ function addTexts(list, together = false) {   // together: pieces of one recordi
 }
 
 // ---------- keys: a blind sheet, nothing typed, as in taali ----------
-let check = null, checking = false, token = 0, trainedCount = 0, queue = [], skipped = new Set(), shown = 0;
+let check = null, checking = false, token = 0, trainedCount = 0, queue = [], skipped = new Set(), shown = 0, second = false;   // second: the sheet is asking again
 const sig = () => JSON.stringify([keysNow().map((k) => [k.id, k.key]), base()]);
 const fresh = () => check && check.sig === sig();
 function resetKeying() {
@@ -400,6 +403,29 @@ function refused(gate, now, counts) {
   return 'Not yet. ' + (named ? 'On items you gave an answer other than “none” and it had not seen, ' : 'On items you keyed and it had not seen, ') + 'your model matched you ' + pct(mine) + ' of the time. ' + other + ' ' + (mine > (named || !gate.overMajority ? easy : now.untrained) ? 'These two figures are too close to show' : 'So nothing here shows') + ' that it has learnt how you choose. Key more items, and give similar items the same key.'
     + (readsText() ? ' If items with different answers use the same words, more keys will not help. Try a different question.' : '');
 }
+// Whether a refusal is about the keys or about this model, which only keying some items again can say (Prayas, 27 December 2026: "build").
+function whichOne() {
+  const s = sameness(doc.again, K(), job());
+  if (s.steady === null) return s.n >= AGAIN.least ? '' : ' From this check alone you cannot tell whether you would give the same items the same keys again, or whether this model could not learn them. To find out, press Key some again.';
+  return s.steady ? ' When you keyed ' + s.n + ' items again, you gave ' + s.same + ' the same key, where luck would have given about ' + Math.round(s.luck * s.n) + '. So your keys were steady, and this model could not learn them. More keys may help, or the answer may not be in the ' + (readsText() ? 'words.' : 'items as this model reads them.')
+    : ' When you keyed ' + s.n + ' items again, you gave ' + s.same + ' the same key, where luck would have given about ' + Math.round(s.luck * s.n) + '. That is not steady enough to say whether this model could learn how you choose. Look below at where the two keys differ.';
+}
+// The items keyed twice: the count, the range, each answer, and the two keys side by side where they differ. It changes neither key.
+const answerName = (v) => kinds()[v - 1]?.trim() || 'answer ' + v;
+const inKey = (text, key) => (job() === 'rank' ? ['cannot tell', 'the first', 'the second'][key] : job() === 'span' ? (key ? tokens(text).slice(key[0], key[1] + 1).join(' ') : 'not there') : [key].flat().filter(Boolean).map(answerName).join(', ') || 'none');
+function againView() {
+  const s = sameness(doc.again, K(), job()), box = el('div', 'again'), names = [...countNames(), job() === 'rank' ? 'cannot tell' : 'none'];
+  box.append(el('h3', null, 'Keyed again'), el('p', null, 'You gave the same key to ' + s.same + ' of ' + s.n + (s.n === 1 ? ' item' : ' items') + '.' + (s.n < AGAIN.least ? ' Key ' + (AGAIN.least - s.n) + ' more again before reading anything into it.' : ' Had you keyed far more items again, the share could be anywhere from ' + pct(s.low) + ' to ' + pct(s.high) + '.')));
+  if (s.n >= AGAIN.least && job() !== 'span') box.append(el('p', null, s.luck > 1 - 1e-9 ? 'You gave every one of them the same answer both times, so luck alone would have matched them all, and this says nothing about how steady your keys are.' : 'Somebody giving out the same answers as often as you did, without looking at the items, would have matched about ' + Math.round(s.luck * s.n) + ' of ' + s.n + ' by luck.'));
+  box.append(el('p', 'quiet', 'By the answer you gave first: ' + s.each.flatMap((e, i) => (e.keys ? [names[i] + ' ' + e.same + ' of ' + e.keys] : [])).join(' · ') + '.' + (s.n >= AGAIN.least ? (['several', 'span'].includes(job()) ? ' Here two keys count as the same only when they are exactly the same, and the page does not say whether that is steady.' : s.steady === null ? '' : ' The page calls keys steady when the count is at least ' + Math.round(AGAIN.steady * 100) + ' in 100 of the way from luck to all the same: here, ' + Math.ceil((s.luck + AGAIN.steady * (1 - s.luck)) * s.n - 1e-9) + ' of ' + s.n + '. Steady means only that you gave the same item the same key again. It does not mean the keys are right, or that anybody else would give them.') : '')));
+  if (s.differ.length) {
+    const d = el('details'), l = el('div'); d.append(el('summary', null, s.differ.length === 1 ? 'The item where your two keys differ' : 'The ' + s.differ.length + ' items where your two keys differ'), el('p', 'quiet', 'Your answer may have changed, or both may be true. Neither key has been changed. The model still learns from the keys in My keys.'));
+    for (const x of s.differ) { const r = el('div', 'differs'), t = el('div'); t.append(itemView(x.text, 64)); const cell = (label, key) => { const c = el('div'); c.append(el('small', null, label), el('b', null, inKey(x.text, key))); return c; }; r.append(t, cell('first', x.first), cell('second', x.key)); l.append(r); }
+    d.append(l); box.append(d);
+  }
+  let asked = false; const over = button('Forget these second keys', 'btn q', () => { if (!asked) { asked = true; over.textContent = 'Really forget them? Your own keys stay.'; return; } doc.again = []; keep(); keysSheet(); });
+  box.append(over); return box;
+}
 function keysSheet() {
   const box = $('keys'); box.replaceChildren(el('h2', null, 'Keys'));
   const why = !complete() ? 'First fill every slot that is not dotted.' : clash() ? clash() : !fits() ? 'A frozen image encoder reads only images: choose an image under reads, or nothing under starts from.' : !named() ? (asks() ? 'Say what ' + (job() === 'rank' ? 'puts one before another' : 'it should point at') + ' first.' : 'Name every answer first.') : !items().length && !keysNow().length ? 'Add texts first: the items you key are cut from them.' : null;
@@ -429,17 +455,19 @@ function keysSheet() {
   else if (now && passes() && (now.sources === undefined || (now.nones === undefined && job() !== 'rank' && counts.none >= GATE.minPerKind) || (now.each === undefined && !['rank', 'span'].includes(job())))) verdict.textContent = 'Passed an earlier check, which was easier than the present one. This model is kept as it was and can still be downloaded. Press Train to check it by the present one; that replaces it, so save the file first if you want to keep it.';
   else if (gate.passed && passes()) { verdict.classList.add('ok'); verdict.textContent = 'Passed. On keys it was not trained on, it is at least 20 points above both ' + (EASY[job()] ? 'guessing without looking at the item' : 'always giving your commonest key') + ' and the same model untrained, so it can be downloaded.'; }
   else if (!gate.enoughKeys || !gate.enoughPerKind) verdict.textContent = tooFew(gate, counts);
-  else if (now) verdict.textContent = refused(gate, now, counts);
+  else if (now) verdict.textContent = refused(gate, now, counts) + whichOne();
   else verdict.textContent = 'Enough keys. Press Train, or key five more: it trains itself after every five.';
   box.append(verdict);
   const row = el('div', 'row');
-  row.append(button('Key items', 'btn go', () => (why ? toast(why) : showKeying())), button('My keys (' + keys.length + ')', 'btn', showKeys), ...(TEACH ? [button('What keys that teach look like', 'btn', showTeach)] : []));
+  row.append(button('Key items', 'btn go', () => (why ? toast(why) : showKeying())), button('My keys (' + keys.length + ')', 'btn', showKeys), ...(gate.enoughKeys && !why ? [button('Key some again', 'btn', () => showKeying(null, true))] : []), ...(TEACH ? [button('What keys that teach look like', 'btn', showTeach)] : []));
   // Train is always there; until training can run it says why instead.
   const notYet = why || (!gate.enoughKeys || !gate.enoughPerKind ? tooFew(gate, counts) : null);
   const train = button(checking ? 'Training…' : 'Train', 'btn', () => (notYet ? toast(notYet) : retrain())); train.disabled = checking; row.append(train);
   box.append(row);
+  if (againNow().length) box.append(againView());
 }
 function addKey(item, key) { const edited = keysNow().some((k) => k.id === item.id); doc.keys = [...keysNow(), { id: item.id, key, text: item.text, ...(item.from ? { from: item.from } : {}), ...(item.parts ? { parts: item.parts } : {}) }]; keysChanged(edited); }
+function addSecond(item, key) { doc.again = [...againNow(), { id: item.id, text: item.text, first: item.key, key }]; keep(); }
 function changeKey(id, key) { doc.keys = [...keysNow(), { ...keysNow().find((k) => k.id === id), key }]; keysChanged(true); }
 function deleteKey(id) { doc.keys = keysNow().filter((k) => k.id !== id); keysChanged(true); }
 // A keyed text changed where it stands: the key stays, the text under it is the new one, and the same change is made in the texts it was
@@ -452,8 +480,10 @@ function editKey(id, text) {
   doc.texts = doc.texts.map((t) => t.replace(old.text, () => text));
   keysChanged(true); textsSheet(); return true;
 }
+const shuffler = () => { let seed = parseInt(fnv(doc.id + againNow().length + Date.now()), 36) % 2147483646 + 1; const next = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; return (l) => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }; };
 // The sheet's order is shuffled by code, so items do not come in the order of the text and nothing steers the key.
 function refill() {
+  if (second) return;   // a second keying asks for a set number, drawn when it is opened
   const keys = keysNow(), keyed = new Set(keys.map((k) => k.id));
   let seed = parseInt(fnv(doc.id + shown), 36);
   const next = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, mix = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
@@ -470,13 +500,15 @@ const HOWTO = {
   span: () => 'Point at: ' + doc.ask.trim() + '. Press the first word, then the last, then Enter. Press 0 if it is not there, S to skip.',
   rank: () => 'Which is ' + doc.ask.trim() + '? Press 1 for the first, 2 for the second, 0 if you cannot tell, S to skip.',
 };
-function showKeying(only) {
+function showKeying(only, twice = false) {
+  second = twice;
   dialog((box) => {
     box.classList.add('key');
-    box.append(el('h2', null, 'Key items'), el('p', null, HOWTO[job()]()));
-    const why = el('details'); why.append(el('summary', null, 'What is this?'), el('p', null, 'Each item is cut from your own texts. The model learns from your keys and from nothing else, and no model’s answer is shown here. You write nothing. A key you give again to the same item replaces the first.'));
+    box.append(el('h2', null, twice ? 'Key some again' : 'Key items'), el('p', null, HOWTO[job()]()));
+    const why = el('details'); why.append(el('summary', null, 'What is this?'), el('p', null, twice ? 'These are items you have keyed before, in a new order, some from each answer. Your first keys are not shown until you close this sheet. The second keys are only compared with the first: the model does not learn from them, and they do not count in its check. You can stop whenever you like and go on another day. If you keyed these items a few minutes ago you may only be remembering, so a day or more between the two tells you more.' : 'Each item is cut from your own texts. The model learns from your keys and from nothing else, and no model’s answer is shown here. You write nothing. A key you give again to the same item replaces the first.'));
     const sheet = el('div'); sheet.id = 'sheet';
     box.append(why, sheet);
+    if (twice) { why.open = true; const n = againNow().length; queue = drawAgain(keysNow(), doc.again, K(), job(), n < AGAIN.asked ? AGAIN.asked - n : 10, shuffler()); shown = 0; showItem(); return; }
     refill(); if (only) queue.unshift(only); showItem();
   });
 }
@@ -484,10 +516,11 @@ function showItem() {
   const sheet = $('sheet'); if (!sheet) return;
   if (!queue.length) refill();
   const item = queue.shift(), j = job();
+  if (!item && second) { const n = againNow().length, done = el('p', 'verdict', shown ? 'That is all for now: ' + n + (n === 1 ? ' item' : ' items') + ' keyed twice. Close this to see how the two compare.' : 'You have keyed every item twice.'); sheet.replaceChildren(done); return; }
   if (!item) { sheet.replaceChildren(el('p', 'verdict', j === 'rank' ? 'There are no two left to compare. Add texts to key more.' : 'Every item in your texts is keyed or skipped. Add texts to key more.')); return; }
   shown++;
   const t = el('div', 'item'), presses = el('div', 'presses');
-  const give = (key) => { if (key === 's') skipped.add(item.id); else addKey(item, key); showItem(); };
+  const give = (key) => { if (second) { if (key !== 's') addSecond(item, key); } else if (key === 's') skipped.add(item.id); else addKey(item, key); showItem(); };
   const press = (label, hint, fn) => { const p = button('', 'btn', fn); p.dataset.press = hint.toLowerCase(); p.append(el('b', null, label), el('small', null, hint)); return p; };
   if (j === 'rank') {
     t.classList.add('two');
@@ -510,7 +543,7 @@ function showItem() {
   }
   if (j !== 'rank' && item.text.startsWith('snd:')) try { play(item.text); } catch (e) {}   // heard as it is shown; the button plays it again
   presses.append(press('skip', 'S', () => give('s')));
-  sheet.replaceChildren(el('h3', null, 'Item ' + shown + ' · ' + (keysNow().length < GATE.minKeys ? keysNow().length + ' of ' + GATE.minKeys : keysNow().length) + ' keys'), t, presses);
+  sheet.replaceChildren(el('h3', null, second ? 'Item ' + shown + ' of ' + (shown + queue.length) + ', keyed again' : 'Item ' + shown + ' · ' + (keysNow().length < GATE.minKeys ? keysNow().length + ' of ' + GATE.minKeys : keysNow().length) + ' keys'), t, presses);
 }
 function showKeys() {
   const pressed = ['several', 'span', 'rank'].includes(job());   // keyed by more than one press, so keyed again on the sheet
@@ -792,14 +825,15 @@ function spec() {
   for (const t of PARTS) L.push('- **' + t.name + '**: ' + (doc.slots[t.name] || '(empty)'));
   L.push('', '## Answers', '', ...kinds().map((k, i) => (i + 1) + '. ' + (k.trim() || '(unnamed)')), ...(asks() ? [] : ['0. none: don’t know']), '');
   L.push('## Texts and keys', '', doc.texts.length + ' texts, cut into ' + units(items().length) + '. ' + keys.length + ' keys: ' + countNames().map((k, i) => k + ' ' + counts.perKind[i]).join(', ') + ', none ' + counts.none + '.', '');
-  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', ' + (EASY[job()] ? 'guessing ' : 'the commonest key ') + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed. ' + noneNote(doc.model.measured, job()) : 'Not passed yet.', '');
+  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', ' + (EASY[job()] ? 'guessing ' : 'the commonest key ') + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed. ' + noneNote(doc.model.measured, job()) : 'Not passed yet.', '', ...(againNow().length ? (({ same, n }) => ['Keyed again: the same key for ' + same + ' of ' + n + ' items.', ''])(sameness(doc.again, K(), job())) : []));
   return L.join('\n');
 }
 
 // ---------- dialogs ----------
 function dialog(fill) { const box = $('box'); box.className = 'box'; box.replaceChildren(button('Close', 'btn q close', close)); fill(box); $('veil').hidden = false; }
 function close() {
-  const keyed = Boolean($('sheet')); $('veil').hidden = true; $('box').replaceChildren();
+  const keyed = Boolean($('sheet')), again = keyed && second; second = false; $('veil').hidden = true; $('box').replaceChildren();
+  if (again) { keysSheet(); if (!$('keys').hidden) $('keys').querySelector('.again')?.scrollIntoView({ block: 'nearest' }); return; }
   if (keyed && keysNow().length !== trainedCount && keysNow().length >= GATE.minKeys) retrain();   // closing the sheet checks the keys not yet checked
 }
 function load(d) { doc = upgrade(d); $('name').value = doc.name; $('about').value = doc.about; draw(); resetKeying(); }
@@ -859,7 +893,7 @@ function showTeach() {
       card.append(el('h3', null, S.name[0].toUpperCase() + S.name.slice(1)), el('p', 'ask', S.ask), notes, table, el('p', null, TEACH_SAYS[i]), button('Open these ' + TEACH.notes.length + ' keys', 'btn', () => { close(); openTeach(S); }));
       three.append(card);
     });
-    box.append(three, el('p', 'small', 'Each line is ' + TEACH.orders + ' trials, each with that many of the notes, drawn afresh. “Matched” is how often the model gave the same answer as the key, on keys kept out of training, and “commonest key” is what always giving the commonest key would have matched. Other texts and other questions will need more keys or fewer. When your own model is refused, the check cannot tell you whether the words or your keys are the reason. To find out, key some of the items again without looking at your first answers. If the two often differ, start with the keys.'));
+    box.append(three, el('p', 'small', 'Each line is ' + TEACH.orders + ' trials, each with that many of the notes, drawn afresh. “Matched” is how often the model gave the same answer as the key, on keys kept out of training, and “commonest key” is what always giving the commonest key would have matched. Other texts and other questions will need more keys or fewer. When your own model is refused, the check cannot tell you whether the words or your keys are the reason. To find out, press Key some again on the Keys slate.'));
   });
 }
 function openTeach(S) {
