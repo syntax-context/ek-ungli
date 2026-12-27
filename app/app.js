@@ -27,9 +27,9 @@ const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]');
 const write = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { toast('This browser would not keep the model. Save it as a file to keep it.'); } };
 const FIXED = Object.fromEntries(PARTS.filter((t) => t.fixed).map((t) => [t.name, t.fixed]));   // keying is compulsory, as in taali
 const COMPARED = 'comparisons you made';   // how a ranking is keyed; every other job is keyed by its answer
-const blank = () => ({ id: newId(), name: '', about: '', slots: { ...FIXED }, kinds: ['', ''], ask: '', texts: [], sources: [], keys: [], again: [], model: null, unplaced: [], at: new Date().toISOString() });
+const blank = () => ({ id: newId(), name: '', about: '', slots: { ...FIXED }, kinds: ['', ''], ask: '', texts: [], sources: [], keys: [], again: [], unsure: [], model: null, unplaced: [], at: new Date().toISOString() });
 // A file or a kept model from an older version is filled in, never refused.
-const upgrade = (d) => ({ ...blank(), ...d, slots: { ...(d.slots || {}), ...FIXED, ...(d.slots?.does === 'ranks' ? { 'learns from': COMPARED } : {}) }, sources: (d.texts || []).map((_, i) => d.sources?.[i] || 's' + i), kinds: Array.isArray(d.kinds) ? d.kinds : ['', ''], texts: d.texts || [], keys: d.keys || [], again: d.again || [], unplaced: d.unplaced || [] });
+const upgrade = (d) => ({ ...blank(), ...d, slots: { ...(d.slots || {}), ...FIXED, ...(d.slots?.does === 'ranks' ? { 'learns from': COMPARED } : {}) }, sources: (d.texts || []).map((_, i) => d.sources?.[i] || 's' + i), kinds: Array.isArray(d.kinds) ? d.kinds : ['', ''], texts: d.texts || [], keys: d.keys || [], again: d.again || [], unsure: d.unsure || [], unplaced: d.unplaced || [] });
 let doc, keepTimer;
 function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(() => { doc.at = new Date().toISOString(); write([doc, ...read().filter((d) => d.id !== doc.id)]); }, 300); }
 
@@ -113,6 +113,10 @@ const base = () => ({ starts: doc.slots['starts from'] || 'nothing', reads: doc.
 const pct = (v) => Math.round(v * 100) + '%';
 const keysNow = () => latestKeys(doc.keys, K(), job());
 const againNow = () => seconds(doc.again, K(), job());
+// Items the keyer was unsure of: kept in a list of their own, saved with the file, never trained on and never in the check (Prayas, 27 December 2026, 07:26:44, through academic).
+// Unsure when keying again: kept in the same list with the key 'u', which seconds() leaves out of every count; the first key is not changed.
+const againUnsure = () => (doc.again || []).filter((s) => s && s.key === 'u' && typeof s.id === 'string' && typeof s.text === 'string');
+const unsureNow = () => (doc.unsure || []).filter((u) => u && typeof u.id === 'string' && typeof u.text === 'string');
 const countsNow = (keys = keysNow()) => keyCounts(keys, K(), job());
 const passes = () => Boolean(doc.model) && doc.model.trainedOn === hashOf(keysNow(), base(), doc.model.head);
 
@@ -294,7 +298,8 @@ function removeKind(i) {
   const up = (v) => (v > i + 1 ? v - 1 : v);
   doc.keys = Array.isArray(keysNow()[0]?.key) ? keysNow().filter((k) => !k.key.includes(i + 1)).map((k) => ({ ...k, key: k.key.map(up) })) : keysNow().filter((k) => k.key !== i + 1).map((k) => ({ ...k, key: up(k.key) }));
   const holds = (v) => [v].flat().includes(i + 1), moved = (v) => (Array.isArray(v) ? v.map(up) : up(v));
-  doc.again = againNow().filter((s) => !holds(s.first) && !holds(s.key)).map((s) => ({ ...s, first: moved(s.first), key: moved(s.key) }));
+  doc.again = [...againNow().filter((s) => !holds(s.first) && !holds(s.key)).map((s) => ({ ...s, first: moved(s.first), key: moved(s.key) })), ...againUnsure().filter((s) => !holds(s.first)).map((s) => ({ ...s, first: moved(s.first) }))];
+  doc.unsure = unsureNow().map((u) => { if (!('was' in u)) return u; const { was, ...rest } = u; return holds(was) ? rest : { ...rest, was: moved(was) }; });
   doc.kinds.splice(i, 1); keep(); draw(); resetKeying();
 }
 
@@ -416,6 +421,7 @@ const inKey = (text, key) => (job() === 'rank' ? ['cannot tell', 'the first', 't
 function againView() {
   const s = sameness(doc.again, K(), job()), box = el('div', 'again'), names = [...countNames(), job() === 'rank' ? 'cannot tell' : 'none'];
   box.append(el('h3', null, 'Keyed again'), el('p', null, 'You gave the same key to ' + s.same + ' of ' + s.n + (s.n === 1 ? ' item' : ' items') + '.' + (s.n < AGAIN.least ? ' Key ' + (AGAIN.least - s.n) + ' more again before reading anything into it.' : ' Had you keyed far more items again, the share could be anywhere from ' + pct(s.low) + ' to ' + pct(s.high) + '.')));
+  const doubt = againUnsure().length; if (doubt) box.append(el('p', null, 'Asked again, you were unsure of ' + doubt + (doubt === 1 ? ' item' : ' items') + '. ' + (doubt === 1 ? 'It is' : 'They are') + ' kept in your file and left out of this count. Your first ' + (doubt === 1 ? 'key has' : 'keys have') + ' not been changed.'));
   if (s.n >= AGAIN.least && job() !== 'span') box.append(el('p', null, s.luck > 1 - 1e-9 ? 'You gave every one of them the same answer both times, so luck alone would have matched them all, and this says nothing about how steady your keys are.' : 'Somebody giving out the same answers as often as you did, without looking at the items, would have matched about ' + Math.round(s.luck * s.n) + ' of ' + s.n + ' by luck.'));
   box.append(el('p', 'quiet', 'By the answer you gave first: ' + s.each.flatMap((e, i) => (e.keys ? [names[i] + ' ' + e.same + ' of ' + e.keys] : [])).join(' · ') + '.' + (s.n >= AGAIN.least ? (['several', 'span'].includes(job()) ? ' Here two keys count as the same only when they are exactly the same, and the page does not say whether that is steady.' : s.steady === null ? '' : ' The page calls keys steady when the count is at least ' + Math.round(AGAIN.steady * 100) + ' in 100 of the way from luck to all the same: here, ' + Math.ceil((s.luck + AGAIN.steady * (1 - s.luck)) * s.n - 1e-9) + ' of ' + s.n + '. Steady means only that you gave the same item the same key again. It does not mean the keys are right, or that anybody else would give them.') : '')));
   if (s.differ.length) {
@@ -423,7 +429,7 @@ function againView() {
     for (const x of s.differ) { const r = el('div', 'differs'), t = el('div'); t.append(itemView(x.text, 64)); const cell = (label, key) => { const c = el('div'); c.append(el('small', null, label), el('b', null, inKey(x.text, key))); return c; }; r.append(t, cell('first', x.first), cell('second', x.key)); l.append(r); }
     d.append(l); box.append(d);
   }
-  let asked = false; const over = button('Forget these second keys', 'btn q', () => { if (!asked) { asked = true; over.textContent = 'Really forget them? Your own keys stay.'; return; } doc.again = []; keep(); keysSheet(); });
+  let asked = false; const over = button('Forget these second keys', 'btn q', () => { if (!asked) { asked = true; over.textContent = 'Really forget them? Your own keys stay.'; return; } doc.again = []; keep(); keysSheet(); exportSheet(); });
   box.append(over); return box;
 }
 function keysSheet() {
@@ -434,6 +440,7 @@ function keysSheet() {
   if (fromEncoder()) { const bare = keys.filter((k) => !k.text.includes('|emb:')).length; if (bare) box.append(el('p', 'quiet', bare + (bare === 1 ? ' image was' : ' images were') + ' added before the encoder was chosen, so ' + (bare === 1 ? 'it has' : 'they have') + ' no encoder numbers yet. Open ' + (bare === 1 ? 'it' : 'them') + ' again.')); }
   box.append(tally(keys.length));
   box.append(el('p', 'count', keys.length + (keys.length === 1 ? ' key' : ' keys') + (gate.moreKeys ? ', ' + gate.moreKeys + ' more needed.' : '.')));
+  const unsure = unsureNow().length; if (unsure) box.append(el('p', 'quiet', 'You were unsure of ' + unsure + (unsure === 1 ? ' item' : ' items') + '. ' + (unsure === 1 ? 'It is' : 'They are') + ' kept apart from your keys and from “none”: the model does not learn from ' + (unsure === 1 ? 'it' : 'them') + ', and ' + (unsure === 1 ? 'it does' : 'they do') + ' not count in its check. My keys lists ' + (unsure === 1 ? 'it' : 'them') + ' at the end, to key if you become sure.'));
   box.append(el('p', 'quiet', 'At least ' + GATE.minKeys + ' keys, and at least ' + GATE.minPerKind + ' for each answer: ' + countNames().map((k, i) => k + ' ' + counts.perKind[i]).join(' · ') + ' · ' + (job() === 'rank' ? 'cannot tell ' : 'none ') + counts.none + '.'));
   if (job() !== 'rank' && counts.none < 20) box.append(el('p', 'quiet', 'If your model will meet items that no answer fits, key about 20 of them as “none”. With fewer than ' + GATE.minPerKind + ', the check cannot tell whether it says “none”, and with fewer than 20 it often fails that part.'));
   if (now) {
@@ -464,10 +471,16 @@ function keysSheet() {
   const notYet = why || (!gate.enoughKeys || !gate.enoughPerKind ? tooFew(gate, counts) : null);
   const train = button(checking ? 'Training…' : 'Train', 'btn', () => (notYet ? toast(notYet) : retrain())); train.disabled = checking; row.append(train);
   box.append(row);
-  if (againNow().length) box.append(againView());
+  if (againNow().length || againUnsure().length) box.append(againView());
 }
-function addKey(item, key) { const edited = keysNow().some((k) => k.id === item.id); doc.keys = [...keysNow(), { id: item.id, key, text: item.text, ...(item.from ? { from: item.from } : {}), ...(item.parts ? { parts: item.parts } : {}) }]; keysChanged(edited); }
-function addSecond(item, key) { doc.again = [...againNow(), { id: item.id, text: item.text, first: item.key, key }]; keep(); }
+function addKey(item, key) { doc.unsure = unsureNow().filter((u) => u.id !== item.id); const edited = keysNow().some((k) => k.id === item.id); doc.keys = [...keysNow(), { id: item.id, key, text: item.text, ...(item.from ? { from: item.from } : {}), ...(item.parts ? { parts: item.parts } : {}) }]; keysChanged(edited); }
+function addUnsure(item) {
+  const old = keysNow().find((k) => k.id === item.id), before = unsureNow().find((u) => u.id === item.id);
+  doc.keys = keysNow().filter((k) => k.id !== item.id);
+  doc.unsure = [...unsureNow().filter((u) => u.id !== item.id), { id: item.id, text: item.text, ...(item.from ? { from: item.from } : {}), ...(item.parts ? { parts: item.parts } : {}), ...(old ? { was: old.key } : before && 'was' in before ? { was: before.was } : {}) }];   // was: the key it had, kept as a record and never trained on
+  keysChanged(Boolean(old));
+}
+function addSecond(item, key) { doc.again = [...againNow(), ...againUnsure(), { id: item.id, text: item.text, first: item.key, key }]; keep(); exportSheet(); }
 function changeKey(id, key) { doc.keys = [...keysNow(), { ...keysNow().find((k) => k.id === id), key }]; keysChanged(true); }
 function deleteKey(id) { doc.keys = keysNow().filter((k) => k.id !== id); keysChanged(true); }
 // A keyed text changed where it stands: the key stays, the text under it is the new one, and the same change is made in the texts it was
@@ -484,7 +497,7 @@ const shuffler = () => { let seed = parseInt(fnv(doc.id + againNow().length + Da
 // The sheet's order is shuffled by code, so items do not come in the order of the text and nothing steers the key.
 function refill() {
   if (second) return;   // a second keying asks for a set number, drawn when it is opened
-  const keys = keysNow(), keyed = new Set(keys.map((k) => k.id));
+  const keys = keysNow(), keyed = new Set([...keys.map((k) => k.id), ...unsureNow().map((u) => u.id)]);
   let seed = parseInt(fnv(doc.id + shown), 36);
   const next = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, mix = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
   if (job() !== 'rank') { queue = mix(items().filter((i) => !keyed.has(i.id) && !skipped.has(i.id))); return; }
@@ -504,11 +517,11 @@ function showKeying(only, twice = false) {
   second = twice;
   dialog((box) => {
     box.classList.add('key');
-    box.append(el('h2', null, twice ? 'Key some again' : 'Key items'), el('p', null, HOWTO[job()]()));
+    box.append(el('h2', null, twice ? 'Key some again' : 'Key items'), el('p', null, HOWTO[job()]() + (twice ? ' Press U if you are now unsure: that is kept, and the item is left out of the count.' : ' Press U if you are unsure: the item is kept apart, and the model does not learn from it.')));
     const why = el('details'); why.append(el('summary', null, 'What is this?'), el('p', null, twice ? 'These are items you have keyed before, in a new order, some from each answer. Your first keys are not shown until you close this sheet. The second keys are only compared with the first: the model does not learn from them, and they do not count in its check. You can stop whenever you like and go on another day. If you keyed these items a few minutes ago you may only be remembering, so a day or more between the two tells you more.' : 'Each item is cut from your own texts. The model learns from your keys and from nothing else, and no model’s answer is shown here. You write nothing. A key you give again to the same item replaces the first.'));
     const sheet = el('div'); sheet.id = 'sheet';
     box.append(why, sheet);
-    if (twice) { why.open = true; const n = againNow().length; queue = drawAgain(keysNow(), doc.again, K(), job(), n < AGAIN.asked ? AGAIN.asked - n : 10, shuffler()); shown = 0; showItem(); return; }
+    if (twice) { why.open = true; const n = againNow().length; queue = drawAgain(keysNow().filter((k) => !againUnsure().some((s) => s.id === k.id)), doc.again, K(), job(), n < AGAIN.asked ? AGAIN.asked - n : 10, shuffler()); shown = 0; showItem(); return; }
     refill(); if (only) queue.unshift(only); showItem();
   });
 }
@@ -520,7 +533,7 @@ function showItem() {
   if (!item) { sheet.replaceChildren(el('p', 'verdict', j === 'rank' ? 'There are no two left to compare. Add texts to key more.' : 'Every item in your texts is keyed or skipped. Add texts to key more.')); return; }
   shown++;
   const t = el('div', 'item'), presses = el('div', 'presses');
-  const give = (key) => { if (second) { if (key !== 's') addSecond(item, key); } else if (key === 's') skipped.add(item.id); else addKey(item, key); showItem(); };
+  const give = (key) => { if (second) { if (key !== 's') addSecond(item, key); } else if (key === 's') skipped.add(item.id); else if (key === 'u') addUnsure(item); else addKey(item, key); showItem(); };
   const press = (label, hint, fn) => { const p = button('', 'btn', fn); p.dataset.press = hint.toLowerCase(); p.append(el('b', null, label), el('small', null, hint)); return p; };
   if (j === 'rank') {
     t.classList.add('two');
@@ -542,6 +555,7 @@ function showItem() {
     presses.append(press('none', '0', () => give(0)));
   }
   if (j !== 'rank' && item.text.startsWith('snd:')) try { play(item.text); } catch (e) {}   // heard as it is shown; the button plays it again
+  presses.append(press('unsure', 'U', () => give('u')));
   presses.append(press('skip', 'S', () => give('s')));
   sheet.replaceChildren(el('h3', null, second ? 'Item ' + shown + ' of ' + (shown + queue.length) + ', keyed again' : 'Item ' + shown + ' · ' + (keysNow().length < GATE.minKeys ? keysNow().length + ' of ' + GATE.minKeys : keysNow().length) + ' keys'), t, presses);
 }
@@ -569,13 +583,15 @@ function showKeys() {
       });
       keysNow().forEach((k, i) => {
         const r = el('div', 'keyrow'), s = el('select'); s.setAttribute('aria-label', 'key ' + (i + 1));
-        options(s); s.value = k.key; s.onchange = () => { changeKey(k.id, Number(s.value)); fill(); };
+        options(s); s.value = k.key; const o = el('option', null, 'unsure'); o.value = 'u'; s.append(o); s.onchange = () => { if (s.value === 'u') addUnsure(k); else changeKey(k.id, Number(s.value)); fill(); };
         let asked = false; const del = button('Delete', 'btn q', () => { if (!asked) { asked = true; del.textContent = 'Really delete?'; return; } deleteKey(k.id); fill(); });
         let shown;
         if (isFile(k.text)) shown = itemView(k.text, 40);
         else { shown = field(k.text, unit() + ' ' + (i + 1)); shown.onchange = () => { if (editKey(k.id, shown.value)) fill(); else shown.value = k.text; }; }
         r.append(shown, s, del); list.append(r);
       });
+      const un = unsureNow();   // kept apart: keyed here when the keyer becomes sure, and a key takes the item off this list
+      if (un.length) { list.append(el('h3', null, 'Unsure (' + un.length + ')'), el('p', 'quiet', 'Kept apart from your keys and from “none”. The model does not learn from these, and they do not count in its check.')); for (const u of un) { const r = el('div', 'keyrow'), t = el('div'); t.append(itemView(u.text, 64)); const had = 'was' in u && latestKeys([{ id: u.id, text: u.text, key: u.was }], K(), job()).length === 1; r.append(t, el('b', null, had ? 'unsure, was ' + inKey(u.text, u.was) : 'unsure'), button('Key it', 'btn', () => showKeying(u))); list.append(r); } }
     };
     fill(); box.append(list);
   });
@@ -631,7 +647,13 @@ function exportSheet() {
   }
   box.append(row);
   if (!ok) box.append(el('p', 'locked', LOCKED));
+  // The working file (Prayas, 27 December 2026: "what remains unsure across both loops gets saved for next version", "user can download a working file too").
+  const n = unsureNow().length, asked = againUnsure().length, d = sameness(doc.again, K(), job()).differ.length, items = (c) => c + (c === 1 ? ' item' : ' items');
+  const kept = [n && items(n) + ' you were unsure of', asked && items(asked) + ' you were unsure of when asked again', d && items(d) + ' where your two keys differ'].filter(Boolean);
+  const work = el('div', 'row'); work.append(button('Working file', 'btn', saveWork));
+  box.append(el('h3', null, 'Working file'), el('p', null, 'Your texts, your keys, the items you keyed again and what you were unsure of, in one file that ek-ungli opens again. You can download it at any time, whether or not the model has passed.' + (kept.length ? ' Kept in it for the next version of your model: ' + kept.join(', ') + '. The model does not learn from these.' : '')), work);
 }
+const saveWork = () => { const t = JSON.stringify({ format: 'ek-ungli model', version: VERSION, ...doc }); save(t, fileName('.json', t), 'application/json'); };
 const slug = () => (doc.name || 'ek-ungli-model').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ek-ungli-model';
 const fileName = (ext, text) => slug() + '-' + fnv(text).padStart(6, '0').slice(-6) + ext;   // a name and a hash of the content, never a date
 function save(text, name, type) { const a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
@@ -825,7 +847,7 @@ function spec() {
   for (const t of PARTS) L.push('- **' + t.name + '**: ' + (doc.slots[t.name] || '(empty)'));
   L.push('', '## Answers', '', ...kinds().map((k, i) => (i + 1) + '. ' + (k.trim() || '(unnamed)')), ...(asks() ? [] : ['0. none: don’t know']), '');
   L.push('## Texts and keys', '', doc.texts.length + ' texts, cut into ' + units(items().length) + '. ' + keys.length + ' keys: ' + countNames().map((k, i) => k + ' ' + counts.perKind[i]).join(', ') + ', none ' + counts.none + '.', '');
-  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', ' + (EASY[job()] ? 'guessing ' : 'the commonest key ') + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed. ' + noneNote(doc.model.measured, job()) : 'Not passed yet.', '', ...(againNow().length ? (({ same, n }) => ['Keyed again: the same key for ' + same + ' of ' + n + ' items.', ''])(sameness(doc.again, K(), job())) : []));
+  L.push('## Measured', '', passes() ? 'On keys held out of training (' + FOLDS + ' rounds): the model ' + pct(doc.model.measured.trained) + ', ' + (EASY[job()] ? 'guessing ' : 'the commonest key ') + pct(doc.model.measured.majority) + ', untrained ' + pct(doc.model.measured.untrained) + '. Passed. ' + noneNote(doc.model.measured, job()) : 'Not passed yet.', '', ...(againNow().length ? (({ same, n }) => ['Keyed again: the same key for ' + same + ' of ' + n + ' items.', ''])(sameness(doc.again, K(), job())) : []), ...(unsureNow().length ? ['Unsure, kept apart and never trained on or checked: ' + unsureNow().length + (unsureNow().length === 1 ? ' item.' : ' items.'), ''] : []));
   return L.join('\n');
 }
 
@@ -964,7 +986,7 @@ $('helpBtn').onclick = showHelp;
 $('trayBtn').onclick = () => { const closed = document.body.classList.toggle('tray-closed'); $('trayBtn').textContent = closed ? 'Show' : 'Hide'; $('trayBtn').setAttribute('aria-expanded', String(!closed)); };
 $('newBtn').onclick = () => { load(blank()); history.replaceState(null, '', location.pathname); };
 $('specBtn').onclick = () => { const t = spec(); save(t, fileName('.md', t), 'text/markdown'); };
-$('saveBtn').onclick = () => { const t = JSON.stringify({ format: 'ek-ungli model', version: VERSION, ...doc }); save(t, fileName('.json', t), 'application/json'); };
+$('saveBtn').onclick = saveWork;
 $('openBtn').onclick = () => $('openFile').click();
 $('openFile').onchange = async () => {
   const f = $('openFile').files[0]; if (!f) return;

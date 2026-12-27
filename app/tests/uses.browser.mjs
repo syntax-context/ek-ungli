@@ -107,4 +107,51 @@ for (const w of [1920, 760, 390]) { await p.setViewportSize({ width: w, height: 
   await p.waitForFunction(() => !/school/.test(document.getElementById('kindsSheet').innerText) || document.querySelectorAll('#kindsSheet input').length === 2, null, { timeout: 10000 }).catch(() => {});
   const left = await p.innerText('#keys .again').catch(() => '');
   check('removing an answer drops the second keys that held it and moves the rest', /same key to 14 of 14 items/.test(left) && /water 8 of 8 · kindness 6 of 6/.test(left) && !/school/.test(left)); }
+// Unsure (0.5.5): kept apart from keys and from none, saved with the file, never trained on and never in the check
+{ const rows = THINGS.map(([t, k]) => [`Tell me about the ${t} in the water.`, +k]), extra = ['Tell me about the kettle in the water.', 'Tell me about the sponge in the water.', 'Tell me about the glove in the water.', 'Tell me about the chalk in the water.'];
+  const slots = { does: 'sorts', reads: 'a sentence', 'answers with': 'a kind', 'starts from': 'nothing', 'learns from': 'your own keys', 'runs on': "a phone's browser", 'data comes from': 'texts people wrote', 'how many': 'a few dozen' };
+  const doc = { format: 'ek-ungli model', version: '0.5.4', id: 'useunsure', name: 'unsure', about: '', slots, kinds: ['floats', 'sinks'], texts: [extra.join(' ')], keys: rows.map(([text, key], i) => ({ id: 'u' + i, text, key })), again: [], unplaced: [], at: '2026-12-27T07:40:00.000Z' };
+  await p.setInputFiles('#openFile', { name: 'unsure.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) });
+  await p.waitForFunction(() => document.getElementById('name').value === 'unsure');
+  check('a file from before 0.5.5 opens with no unsure items', !/You were unsure/.test(await p.innerText('#keys')));
+  await p.locator('#keys .btn', { hasText: /^Key items$/ }).click();
+  check('the sheet offers unsure and says what it does', /Press U if you are unsure/.test(await p.innerText('#box')) && await p.locator('#sheet [data-press="u"]').count() === 1);
+  if (process.argv[3]) for (const w of [1920, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: `${process.argv[3]}/unsure-sheet-${w}.png` }); }
+  const seen = []; for (let i = 0; i < 3; i++) { seen.push(await p.innerText('#sheet .item')); await p.keyboard.press('u'); }
+  const next = await p.innerText('#sheet .item'); await p.keyboard.press('Escape');
+  check('an unsure item is not offered again', !seen.includes(next) && new Set(seen).size === 3);
+  const k = await p.innerText('#keys');
+  check('the slate counts unsure apart, and the keys are as they were', /You were unsure of 3 items/.test(k) && /My keys \(40\)/.test(k) && /none 0/.test(k));
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#saveBtn')]), saved = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  check('unsure items are saved in the file, apart from keys', saved.unsure?.length === 3 && saved.keys.length === 40 && !saved.keys.some((x) => seen.some((t) => t.includes(x.text))));
+  await open('floats', ['floats', 'sinks'], rows); await p.setInputFiles('#openFile', { name: 'again.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+  await p.waitForFunction(() => /You were unsure of 3/.test(document.getElementById('keys').innerText), null, { timeout: 10000 }).catch(() => {});
+  check('and come back when the file is opened again', /You were unsure of 3 items/.test(await p.innerText('#keys')));
+  await p.locator('#keys .btn', { hasText: /^My keys/ }).click();
+  check('My keys lists them at the end, apart', /Unsure \(3\)/.test(await p.innerText('#box')));
+  await p.locator('#box .btn', { hasText: 'Key it' }).first().click(); await p.keyboard.press('1'); await p.keyboard.press('Escape');
+  const after = await p.innerText('#keys');
+  if (process.argv[3]) for (const w of [1920, 390]) { await p.setViewportSize({ width: w, height: 1000 }); await p.locator('#keys').screenshot({ path: `${process.argv[3]}/unsure-slate-${w}.png` }); }
+  check('keying an unsure item takes it off the list and adds one key', /You were unsure of 2 items/.test(after) && /My keys \(41\)/.test(after)); }
+// Unsure, two gaps closed before release (0.5.5): the key an item had is kept with its unsure entry, and unsure can be pressed when keying again
+{ await open('gaps', ['floats', 'sinks'], THINGS.map(([t, k]) => [`Tell me about the ${t} in the water.`, +k]));
+  await p.locator('#keys .btn', { hasText: /^My keys/ }).click();
+  await p.locator('#box .keyrow:not(.new) select').first().selectOption({ label: 'unsure' }).catch(() => {});
+  check('My keys can mark a keyed item unsure, and shows the key it had', /Unsure \(1\)/.test(await p.innerText('#box')) && /unsure, was (floats|sinks)/.test(await p.innerText('#box')));
+  await p.keyboard.press('Escape'); await settled();
+  check('the key leaves the keys and is counted as unsure', /You were unsure of 1 item/.test(await p.innerText('#keys')) && /My keys \(39\)/.test(await p.innerText('#keys')));
+  await p.locator('#keys .btn', { hasText: 'Key some again' }).click();
+  check('the sheet for keying again offers unsure', await p.locator('#sheet [data-press="u"]').count() === 1);
+  const doubt = await p.innerText('#sheet .item'); await p.keyboard.press('u'); await keyAgain(2, (k) => k);
+  let back = false; for (let i = 0; i < 27; i++) { if (!(await p.locator('#sheet .item').count())) break; if ((await p.innerText('#sheet .item')) === doubt) back = true; await p.keyboard.press('s'); }
+  await p.keyboard.press('Escape');
+  const ag = await p.innerText('#keys .again').catch(() => '');
+  check('unsure when keying again is kept, left out of the count, and not asked again', /same key to 2 of 2 items/.test(ag) && /unsure of 1 item/.test(ag) && !back);
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#saveBtn')]), saved = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  const dlText = await p.innerText('#exportSheet');
+  check('the download section offers the working file before the model has passed, and says what is kept for the next version', /Not yet|has not passed/.test(dlText) && /Working file/.test(dlText) && /Kept in it for the next version of your model: 1 item you were unsure of, 1 item you were unsure of when asked again/.test(dlText));
+  if (process.argv[3]) for (const w of [1920, 390]) { await p.setViewportSize({ width: w, height: 1000 }); await p.locator('#exportSheet').screenshot({ path: `${process.argv[3]}/work-${w}.png` }); }
+  const [dl2] = await Promise.all([p.waitForEvent('download'), p.locator('#exportSheet .btn', { hasText: 'Working file' }).click()]), work = JSON.parse(fs.readFileSync(await dl2.path(), 'utf8'));
+  check('the working file holds the keys, the second keys and both kinds of unsure', work.format === 'ek-ungli model' && work.keys.length === 39 && work.unsure.length === 1 && work.again.length === 3 && work.texts.length === 1);
+  check('both are saved in the file', [1, 2].includes(saved.unsure?.[0]?.was) && saved.again?.filter((x) => x.key === 'u').length === 1 && saved.again?.length === 3); }
 await b.close(); srv.close(); console.log(bad ? bad + ' failed' : 'all ok'); process.exit(bad ? 1 : 0);

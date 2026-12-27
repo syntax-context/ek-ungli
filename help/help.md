@@ -79,7 +79,9 @@ A sound model takes one second of sound at a time instead of a text. Three reads
 
 Press **Key items**. The blind sheet shows one item at a time, in an order code shuffled, with no earlier key and no model's answer beside it. Press the number of the answer it should get, **0** for none, or **S** to skip it for now. On a phone, tap the answer's button. Nothing is typed. For the other jobs, the sheet says at the top what to press. When the model ranks, press **0** if you cannot tell which of the two comes first; that key is counted, but it teaches no order.
 
-![The blind sheet: one item, and a button for each answer, none and skip](img/sheet.png){width=62%}
+![The blind sheet: one item, and a button for each answer, none, unsure and skip](img/sheet.png){width=62%}
+
+**U** is for an item you are unsure of. Unsure is not the same as none: none says that no answer fits, and the model learns it like any other answer. An unsure item is kept apart. It is saved with your file, it is not shown on the sheet again, and the model neither learns from it nor is checked on it. The slate says how many there are, and **My keys** lists them at the end, each with **Key it** for when you become sure. Keying one takes it off the list. In **My keys** you can also change a key to **unsure** with its menu. The key leaves your keys, and the list shows what it was. In trials on made-up notes, keying 5 unsure items of 100 as none led to a refusal every time, while leaving them out changed nothing, which is why unsure is kept apart.
 
 The tally on the slate counts your keys in fives, the fifth stroke in yellow, and the strokes still needed for the gate are drawn faint. Under it, the count says how many keys each answer has.
 
@@ -121,7 +123,7 @@ A refusal alone cannot tell you why. Perhaps you would not give the same items t
 
 It shows items you have keyed before, in a new order and some from each answer, and hides the key you gave them. Here, keys are consistent when the same person, asked the same question about the same passage, gives the same key again without seeing the first one. That is all it means. It does not mean that others agree with you, that your keys are right, or that you key similar items alike.
 
-It asks for 30 at first, and reads nothing until there are 20. You can stop whenever you like and go on another day. If you key the items again a few minutes after the first time, you may only be remembering them, so a day or more between the two tells you more.
+It asks for 30 at first, and reads nothing until there are 20. If you are now unsure of an item, press **U**. That is kept in your file, the item is left out of the count, and your first key stays as it was. You can stop whenever you like and go on another day. If you key the items again a few minutes after the first time, you may only be remembering them, so a day or more between the two tells you more.
 
 The second keys are kept apart from your keys. The model never learns from them and they do not count in its check. Changing or deleting a key later leaves them as they were. Under **Keyed again** the slate gives how many came out the same, the range the true share could lie in, how many luck alone would have matched, and the count for each answer. It also lists the items where your two keys differ, side by side. Neither key is changed, and a difference may only mean that your answer changed, or that both answers are true.
 
@@ -154,6 +156,12 @@ Three files and a link, each made only once the model has passed. None of them h
 - **Code** (`.js`): a JavaScript module for a program. Its `answer(text)` gives one of your answers by name, or nothing when the answer is none or unsure; for two sentences, `answer(first, second)`. For several kinds it gives a list, for pointing the words themselves, and a model that ranks has `order(items)`. It runs in a browser or in Node.
 
 The files are tied to the keys they were trained on. If you change a key, the downloads close until the model passes again.
+
+### The working file
+
+**Working file**, under the model's downloads, saves your texts, your keys, the items you keyed again and what you were unsure of in one file. It is the same file as **Save file** in the header. You can download it at any time, whether or not the model has passed, and ek-ungli opens it again in this version and in later ones.
+
+The section also says what the file keeps for the next version of your model: the items you were unsure of, the items you were unsure of when asked again, and the items where your two keys differ. The model does not learn from any of these. They are kept so that the next version can begin from them.
 
 ## 9. Share your model
 

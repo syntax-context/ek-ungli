@@ -303,3 +303,4 @@ footer .koher { margin: -4px 12px -4px 0; }
 .differs { display: grid; grid-template-columns: 1fr 120px 120px; gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .differs small { display: block; color: var(--chalk-dim); }
 @media (max-width: 600px) { .differs { grid-template-columns: 1fr 1fr; } .differs > div:first-child { grid-column: 1 / -1; } }
+#exportSheet h3 { margin-top: 18px; }
