@@ -1,6 +1,6 @@
 # ek-ungli
 
-Tell it how you read. See if a small model can be taught.
+Single serving ungli. A tool for making only one NSMnum model at a time.
 
 One NSMnum (Narrow Small Model [numerating], said en-ess-em-num), keyed by you and trained in the page, from nothing.
 
