@@ -32,7 +32,9 @@ const blank = () => ({ id: newId(), name: '', about: '', slots: { ...FIXED }, ki
 // A file or a kept model from an older version is filled in, never refused.
 const upgrade = (d) => ({ ...blank(), ...d, slots: { ...(d.slots || {}), ...FIXED, ...(d.slots?.does === 'ranks' ? { 'learns from': COMPARED } : {}) }, sources: (d.texts || []).map((_, i) => d.sources?.[i] || 's' + i), kinds: Array.isArray(d.kinds) ? d.kinds : ['', ''], texts: d.texts || [], keys: d.keys || [], again: d.again || [], unsure: d.unsure || [], unplaced: d.unplaced || [] });
 let doc, keepTimer;
-function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(() => { doc.at = new Date().toISOString(); write([doc, ...read().filter((d) => d.id !== doc.id)]); }, 300); }
+function keepNow() { clearTimeout(keepTimer); keepTimer = 0; doc.at = new Date().toISOString(); write([doc, ...read().filter((d) => d.id !== doc.id)]); }
+function keep() { clearTimeout(keepTimer); keepTimer = setTimeout(keepNow, 300); }
+addEventListener('pagehide', () => { if (keepTimer) keepNow(); });   // a change made in the last moment before leaving the page is kept too
 
 // The job, from the blocks (model.js, jobOf). A ranking and a pointing have no list of answers: they have one thing to look for, in the
 // person's words, kept in doc.ask.
@@ -741,10 +743,10 @@ async function share() {
 function saveModel() { const t = JSON.stringify(modelObject()); save(t, fileName('.nsmnum.json', t), 'application/json'); }
 // The code: model.js as it runs here, the model, and one function. In a browser or in Node, nothing to install.
 function moduleText() {
-  const m = modelObject();
-  return `// ${m.name}: an NSMnum made in ek-ungli ${VERSION} (https://ek-ungli.koher.app/).
+  const m = modelObject(), line = (s) => String(s).replace(/\s+/g, ' ');   // one line: a line break in an opened file's name would end the comment and run as code
+  return `// ${line(m.name)}: an NSMnum made in ek-ungli ${VERSION} (https://ek-ungli.koher.app/).
 // ${GIVES[m.job]}
-${noneNote(m.measured, m.job) ? '// ' + noneNote(m.measured, m.job) + '\n' : ''}// read(text) gives the answer as numbers: a place in MODEL.answers, places, a run of words, or a number.
+${noneNote(m.measured, m.job) ? '// ' + line(noneNote(m.measured, m.job)) + '\n' : ''}// read(text) gives the answer as numbers: a place in MODEL.answers, places, a run of words, or a number.
 // Runs in a browser or in Node, with nothing to install.
 ${MODELJS}
 export const MODEL = ${JSON.stringify(m)};
@@ -789,7 +791,7 @@ p.small{color:#56605c;font-size:14px}
 </style></head><body><main>
 <h1>${esc(m.name)}</h1>
 ${m.about ? `<p>${esc(m.about)}</p>` : ''}
-<p class="small">${esc(IT[m.job](m.answers))} On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. ${noneNote(m.measured, m.job)} It runs on this device, and what you give it is not sent anywhere.${fromEncoder() ? ' It needs the internet, to fetch the image encoder.' : ''}</p>
+<p class="small">${esc(IT[m.job](m.answers))} On keys it was not trained on it agreed ${pct(m.measured.trained)} of the time. ${esc(noneNote(m.measured, m.job))} It runs on this device, and what you give it is not sent anywhere.${fromEncoder() ? ' It needs the internet, to fetch the image encoder.' : ''}</p>
 <div class="slate">
 ${isSound() ? '<input id="a" type="file" accept="audio/*" capture aria-label="A sound: record one, or choose a file">' : isImage() ? '<input id="a" type="file" accept="image/*" aria-label="An image">' : `<textarea id="a" aria-label="${two ? 'First sentence' : 'Text'}" placeholder="${two ? 'First sentence' : m.job === 'rank' ? 'One a line' : m.job === 'gap' ? 'A sentence with ' + GAP + ' in it' : 'Paste or write a ' + unit()}"></textarea>`}
 ${two ? '<textarea id="b" aria-label="Second sentence" placeholder="Second sentence"></textarea>' : ''}
@@ -1034,7 +1036,8 @@ $('saveBtn').onclick = saveWork;
 $('openBtn').onclick = () => $('openFile').click();
 $('openFile').onchange = async () => {
   const f = $('openFile').files[0]; if (!f) return;
-  try { const d = JSON.parse(await f.text()); if (d.format !== 'ek-ungli model') throw new Error(); load(d); keep(); } catch (e) { toast('That file is not an ek-ungli model.'); }
+  const was = doc;
+  try { const d = JSON.parse(await f.text()); if (d.format !== 'ek-ungli model') throw new Error(); load(d); keep(); } catch (e) { if (doc !== was) load(was); toast('That file is not an ek-ungli model.'); }   // the model that was open comes back
   $('openFile').value = '';
 };
 $('veil').onclick = (e) => { if (e.target === $('veil')) close(); };
