@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ek-ungli · Tell it how you read. See if a small model can be taught.</title>
-<meta name="description" content="Lay out one NSMnum (Narrow Small Model [numerating]), key your own texts on a blind sheet, train it in the page from nothing, and download it once it agrees with keys it was not trained on.">
+<meta name="description" content="A tool for making only one NSMnum model at a time.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ek-ungli · Tell it how you read. See if a small model can be taught.">
-<meta property="og:description" content="Lay out one NSMnum, key your own texts on a blind sheet, train it in the page from nothing, and download it once it agrees with keys it was not trained on.">
+<meta property="og:description" content="A tool for making only one NSMnum model at a time.">
 <meta property="og:url" content="https://ek-ungli.koher.app/">
 <meta property="og:image" content="https://ek-ungli.koher.app/og.png?v={{VERSION}}">
 <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
 </head>
 <body data-version="{{VERSION}}">
 <header>
-  <a class="brand" href="./">{{MARK}}<b>ek-ungli</b><i>Tell it how you read. See if a small model can be taught.</i></a>
+  <a class="brand" href="./">{{MARK}}<b>ek-ungli</b><i>Single serving ungli</i></a>
   <a class="follows" href="https://syntax.prayasabhinav.net/nsmnum/">follows the NSMnum syntax</a>
   <nav>
     <button id="howBtn" type="button">How it works</button>
@@ -50,6 +50,7 @@
     <div class="head">
       <input id="name" placeholder="Name the model" aria-label="Name of the model" autocomplete="off">
       <textarea id="about" rows="2" placeholder="What it is for, in a sentence or two" aria-label="What the model is for"></textarea>
+      <p class="lede">A tool for making only one NSMnum model at a time.</p>
       <p class="lede">One NSMnum (Narrow Small Model [numerating]): it does one job, such as sorting, ranking, pointing at words or filling a gap. It answers with a number, and code decides what follows. It learns only from your keys, here in this page. It starts from nothing, unless you choose the ready-made image encoder for it to start from. It is then tested on keys it was not trained on. If it scores at least 20 points above guessing, and 20 points above the same model untrained, you can download it. <button class="behind-btn" id="behindBtn" type="button" aria-expanded="false" aria-controls="behind">Behind the page</button></p>
     </div>
     <section class="behind" id="behind" hidden aria-labelledby="behindTitle">
